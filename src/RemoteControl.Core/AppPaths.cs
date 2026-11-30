@@ -13,8 +13,8 @@ namespace RemoteControl.Core;
 /// <item>The user folder is <c>GScriptRC</c> under the user configuration folder on every system (<c>$XDG_CONFIG_HOME/GScriptRC</c> or
 /// <c>~/.config/GScriptRC</c> on Linux and macOS, <c>%LOCALAPPDATA%\GScriptRC</c> on Windows). The C++ already kept the accounts and the
 /// list-server profiles there on every system, so existing users keep them.</item>
-/// <item><c>control2config.txt</c> is beside the program file on Windows, as in the C++, and in the user folder elsewhere; while there is
-/// none yet, the bundled defaults are read and saved there (see <see cref="OptionsStore"/>).</item>
+/// <item>On Windows the C++ kept <c>control2config.txt</c> in the program folder; the C# keeps it in the user folder and, while there is none
+/// there yet, saves the bundled defaults there (see <see cref="OptionsStore"/>).</item>
 /// <item>The C++ changed the working folder to <c>~/.local/share/GScriptRC</c> (Linux) or the program folder (Windows) and resolved relative
 /// option values (chat log, downloads, external-editor workspace) against it. The C# never changes the working folder and resolves them
 /// against the user folder (<see cref="ResolveUserPath"/>); absolute values are kept as they are. An old relative chat log or download
@@ -75,8 +75,8 @@ public sealed class AppPaths
     /// <summary>The folder the program file is in, where replacement assets go, or null.</summary>
     public string? InstallDirectory { get; }
 
-    /// <summary>The options file: beside the program file on Windows, otherwise in the user folder.</summary>
-    public string OptionsFile => Path.Combine(OperatingSystem.IsWindows() && InstallDirectory is not null ? InstallDirectory : UserDirectory, OptionsFileName);
+    /// <summary>The options file in the user folder.</summary>
+    public string OptionsFile => Path.Combine(UserDirectory, OptionsFileName);
 
     /// <summary>The bundled default options.</summary>
     public string BundledOptionsFile => Path.Combine(ProgramDirectory, OptionsFileName);

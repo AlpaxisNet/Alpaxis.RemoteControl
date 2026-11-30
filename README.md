@@ -53,7 +53,7 @@ tar -xzf RemoteControl-1.3.2-linux-x64.tar.gz && cd RemoteControl-1.3.2-linux-x6
 ```
 
 The package is one program file that unpacks its libraries, pictures, sounds, fonts, language files and default options into a
-temporary folder when it starts. On Windows the options are saved as `control2config.txt` beside the program.
+temporary folder when it starts. The options are saved as `control2config.txt` in [your folder](#your-files).
 
 To replace a built-in file, make the folder beside the program and give your file the same name:
 
@@ -116,7 +116,7 @@ honoured). The folder keeps the name the C++ version used, so its users find the
 
 | File or folder | What it is |
 | --- | --- |
-| `control2config.txt` | the options (`key=value`); on Windows beside the program instead; the first start writes the defaults |
+| `control2config.txt` | the options (`key=value`); the first start writes the defaults |
 | `accounts.key`, `accounts.dat` | the saved accounts, encrypted (AES-256-GCM) with a key that never leaves this folder |
 | `listservers.conf` | your own list servers (`name<TAB>host<TAB>port`); Alpaxis is built in and not in this file |
 | `logs/` | the chat log (when switched on), the program's log and `crash.log` |
@@ -190,8 +190,7 @@ On purpose:
   A folder the server does not open for the account any more stays among the folders you chose (the log says so): only a folder
   that is really empty leaves them.
 - HTML in private messages is shown as text; nothing is ever loaded from the network for a message.
-- On Windows the logs and message history moved from the program's folder to the user folder; the options stay beside the
-  program.
+- On Windows the options, logs and message history moved from the program's folder to the user folder.
 - With the Alpaxis servers in mind: class scripts and NPC flags are sent one line per string while every line fits in one (223
   bytes); one with a longer line is sent as comma text made so that the server cannot take it for strings, which an Alpaxis server
   that reads both forms tells apart without a guess (an older one cannot take such a line at all). The level list is that comma text
