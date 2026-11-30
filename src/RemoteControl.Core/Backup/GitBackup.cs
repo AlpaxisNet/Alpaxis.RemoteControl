@@ -32,7 +32,7 @@ public sealed class GitBackup
     public GitBackup(string workspace, string? gitExecutable = null)
     {
         Workspace = workspace ?? string.Empty;
-        GitExecutable = gitExecutable ?? FindGit(AppContext.BaseDirectory);
+        GitExecutable = gitExecutable ?? FindGit(Path.GetDirectoryName(System.Environment.ProcessPath));
     }
 
     /// <summary>The sync workspace.</summary>

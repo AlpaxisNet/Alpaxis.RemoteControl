@@ -14,7 +14,7 @@ namespace RemoteControl.Core;
 /// <c>~/.config/GScriptRC</c> on Linux and macOS, <c>%LOCALAPPDATA%\GScriptRC</c> on Windows). The C++ already kept the accounts and the
 /// list-server profiles there on every system, so existing users keep them.</item>
 /// <item>On Windows the C++ kept <c>control2config.txt</c> in the program folder; the C# keeps it in the user folder and, while there is none
-/// there yet, reads the one beside the executable once and saves a copy (see <see cref="OptionsStore"/>).</item>
+/// there yet, saves the bundled defaults there (see <see cref="OptionsStore"/>).</item>
 /// <item>The C++ changed the working folder to <c>~/.local/share/GScriptRC</c> (Linux) or the program folder (Windows) and resolved relative
 /// option values (chat log, downloads, external-editor workspace) against it. The C# never changes the working folder and resolves them
 /// against the user folder (<see cref="ResolveUserPath"/>); absolute values are kept as they are. An old relative chat log or download
@@ -36,17 +36,19 @@ public sealed class AppPaths
     /// <summary>Creates paths for the given folders.</summary>
     /// <param name="userDirectory">The per-user folder (in tests, a temporary folder).</param>
     /// <param name="programDirectory">The folder of the executable and the bundled assets.</param>
-    public AppPaths(string userDirectory, string programDirectory)
+    /// <param name="installDirectory">The folder the program file is in, or null for none.</param>
+    public AppPaths(string userDirectory, string programDirectory, string? installDirectory = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(userDirectory);
         ArgumentException.ThrowIfNullOrEmpty(programDirectory);
         UserDirectory = Path.GetFullPath(userDirectory);
         ProgramDirectory = Path.GetFullPath(programDirectory);
+        InstallDirectory = string.IsNullOrEmpty(installDirectory) ? null : Path.GetFullPath(installDirectory);
     }
 
     /// <summary>The paths of the current user and the running executable.</summary>
     /// <returns>The paths the program uses.</returns>
-    public static AppPaths ForCurrentUser() => new(DefaultUserDirectory(), AppContext.BaseDirectory);
+    public static AppPaths ForCurrentUser() => new(DefaultUserDirectory(), AppContext.BaseDirectory, Path.GetDirectoryName(Environment.ProcessPath));
 
     /// <summary>
     /// The per-user folder: <c>%LOCALAPPDATA%\GScriptRC</c> on Windows, otherwise <c>$XDG_CONFIG_HOME/GScriptRC</c> when that variable
@@ -70,11 +72,25 @@ public sealed class AppPaths
     /// <summary>The folder of the executable and the bundled assets.</summary>
     public string ProgramDirectory { get; }
 
+    /// <summary>The folder the program file is in, where replacement assets go, or null.</summary>
+    public string? InstallDirectory { get; }
+
     /// <summary>The options file in the user folder.</summary>
     public string OptionsFile => Path.Combine(UserDirectory, OptionsFileName);
 
-    /// <summary>The options file beside the executable: the bundled defaults, and the file the C++ used on Windows.</summary>
+    /// <summary>The bundled default options.</summary>
     public string BundledOptionsFile => Path.Combine(ProgramDirectory, OptionsFileName);
+
+    /// <summary>The folder to read a bundled file from: beside the program file, then the user folder, when one has that file.</summary>
+    /// <param name="folder">The asset folder name.</param>
+    /// <param name="file">The file name.</param>
+    /// <returns>A full path.</returns>
+    public string AssetDirectory(string folder, string? file)
+    {
+        foreach (string? root in new[] { InstallDirectory, UserDirectory })
+            if (root is not null && file is not null && File.Exists(Path.Combine(root, folder, file))) return Path.Combine(root, folder);
+        return Path.Combine(ProgramDirectory, folder);
+    }
 
     /// <summary>The 32-byte key of the saved accounts.</summary>
     public string AccountsKeyFile => Path.Combine(UserDirectory, "accounts.key");
@@ -176,14 +192,14 @@ public sealed class AppPaths
     public string PmHistoryFile(string account) => Path.Combine(PmHistoryDirectory, EscapeFileName(account) + ".txt");
 
     /// <summary>
-    /// The background picture of <paramref name="options"/>: an absolute value as it is, otherwise inside <see cref="ImagesDirectory"/>.
+    /// The background picture of <paramref name="options"/>: an absolute value as it is, otherwise found like any bundled picture.
     /// </summary>
     /// <param name="options">The current options.</param>
     /// <returns>A full path.</returns>
     public string BackgroundFile(RcOptions options)
     {
         string value = options.Background;
-        return Path.IsPathRooted(value) ? value : Path.Combine(ImagesDirectory, value);
+        return Path.IsPathRooted(value) ? value : value.Length == 0 ? ImagesDirectory : Path.Combine(AssetDirectory("images", value), value);
     }
 
     /// <summary>
@@ -194,7 +210,7 @@ public sealed class AppPaths
     /// <returns>A full path.</returns>
     public string ResolveImage(string name)
     {
-        var candidates = new List<string> { Path.Combine(ImagesDirectory, name) };
+        var candidates = new List<string> { Path.Combine(AssetDirectory("images", name), name) };
         string? appDir = Environment.GetEnvironmentVariable("APPDIR");
         if (!string.IsNullOrEmpty(appDir)) candidates.Add(Path.Combine(appDir, "images", name));
         string? parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(ProgramDirectory));

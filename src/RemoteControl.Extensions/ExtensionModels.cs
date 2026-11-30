@@ -210,6 +210,7 @@ public sealed record ExtensionManagerOptions
     {
         ArgumentNullException.ThrowIfNull(paths);
         var roots = new List<string> { Path.Combine(paths.ProgramDirectory, "extensions") };
+        if (Path.GetDirectoryName(Environment.ProcessPath) is { Length: > 0 } beside && Path.Combine(beside, "extensions") is var installed && !roots.Contains(installed, StringComparer.Ordinal)) roots.Add(installed);
         if (!OperatingSystem.IsWindows())
         {
             string? data = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
