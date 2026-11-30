@@ -18,8 +18,8 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
       - name: Build
@@ -55,7 +55,7 @@ jobs:
           grep -q "runs headless" "$RUNNER_TEMP/headless.log"
           test -f "$XDG_CONFIG_HOME/GScriptRC/control2config.txt"
           echo "The packaged program ran headless without a display, wrote its options file and ended on SIGTERM."
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: RemoteControl-linux-x64
           path: publish/*.tar.gz
@@ -64,8 +64,8 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
       - name: Build
@@ -98,12 +98,12 @@ jobs:
           if (-not (Test-Path $options)) { throw "The program did not write its options file ($options)." }
           if ([string]::IsNullOrEmpty($title)) { throw "The program showed no window." }
           Write-Host "The packaged program started, showed '$title' and wrote its options file."
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: RemoteControl-win-x64
           path: publish/*.zip
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-start-picture
