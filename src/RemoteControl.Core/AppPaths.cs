@@ -81,12 +81,16 @@ public sealed class AppPaths
     /// <summary>The bundled default options.</summary>
     public string BundledOptionsFile => Path.Combine(ProgramDirectory, OptionsFileName);
 
-    /// <summary>The folder to read a bundled file from: the one beside the program file when it has that file.</summary>
+    /// <summary>The folder to read a bundled file from: beside the program file, then the user folder, when one has that file.</summary>
     /// <param name="folder">The asset folder name.</param>
     /// <param name="file">The file name.</param>
     /// <returns>A full path.</returns>
-    public string AssetDirectory(string folder, string? file) =>
-        InstallDirectory is not null && file is not null && File.Exists(Path.Combine(InstallDirectory, folder, file)) ? Path.Combine(InstallDirectory, folder) : Path.Combine(ProgramDirectory, folder);
+    public string AssetDirectory(string folder, string? file)
+    {
+        foreach (string? root in new[] { InstallDirectory, UserDirectory })
+            if (root is not null && file is not null && File.Exists(Path.Combine(root, folder, file))) return Path.Combine(root, folder);
+        return Path.Combine(ProgramDirectory, folder);
+    }
 
     /// <summary>The 32-byte key of the saved accounts.</summary>
     public string AccountsKeyFile => Path.Combine(UserDirectory, "accounts.key");

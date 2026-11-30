@@ -55,7 +55,8 @@ tar -xzf RemoteControl-1.3.2-linux-x64.tar.gz && cd RemoteControl-1.3.2-linux-x6
 The package is one program file that unpacks its libraries, pictures, sounds, fonts, language files and default options into a
 temporary folder when it starts. The options are saved as `control2config.txt` in [your folder](#your-files).
 
-To replace a built-in file, make the folder beside the program and give your file the same name:
+To replace a built-in file, make the folder beside the program or in [your folder](#your-files) and give your file the same name
+(the one beside the program wins when both have it):
 
 | Folder | Replaces |
 | --- | --- |
