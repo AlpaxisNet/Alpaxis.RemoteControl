@@ -82,7 +82,7 @@ public sealed class SoundPlayer
         try
         {
             if (!Enabled || string.IsNullOrWhiteSpace(file)) return false;
-            string path = Path.IsPathRooted(file) ? file : Path.Combine(_paths.SoundsDirectory, file);
+            string path = Path.IsPathRooted(file) ? file : Path.Combine(_paths.AssetDirectory("sounds", file), file);
             if (!File.Exists(path))
             {
                 _log.Warn("The sound " + path + " does not exist.");

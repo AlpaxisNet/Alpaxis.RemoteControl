@@ -695,7 +695,7 @@ public sealed class ScriptEditorControl : UserControl
     internal void ApplyOptions()
     {
         RcOptions options = _services?.Options.Current ?? RcOptions.Defaults;
-        string specs = _services?.Paths.LanguageSpecsDirectory ?? string.Empty;
+        string specs = _services?.Paths.AssetDirectory("language-specs", SyntaxThemeLoader.SchemeFileName(SyntaxThemeLoader.SchemeIdForTheme(EditorTheme.ThemeNameFor(options)))) ?? string.Empty;
         SyntaxTheme theme = _services is null ? SyntaxThemeLoader.Classic : EditorTheme.For(options, specs);
         _theme = theme;
         HighlightingLanguage language = _mode switch { ScriptEditorMode.Script => HighlightingLanguage.Graal, ScriptEditorMode.Configuration => HighlightingLanguage.Ini, _ => HighlightingLanguage.None };

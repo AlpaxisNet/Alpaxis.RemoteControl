@@ -262,9 +262,9 @@ internal sealed partial class OptionsWindow : RcWindow
     private string? ImageName(string? path)
     {
         if (string.IsNullOrEmpty(path)) return path;
-        string folder = Path.GetFullPath(_context.App.Paths.ImagesDirectory);
         string full = Path.GetFullPath(path);
         string? parent = Path.GetDirectoryName(full);
+        string folder = Path.GetFullPath(_context.App.Paths.AssetDirectory("images", Path.GetFileName(full)));
         return parent is not null && string.Equals(Path.TrimEndingDirectorySeparator(parent), Path.TrimEndingDirectorySeparator(folder), StringComparison.Ordinal) ? Path.GetFileName(full) : full;
     }
 

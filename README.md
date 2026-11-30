@@ -1,8 +1,7 @@
+This is the Graal Remote Control, rewritten in C#: one program for Windows and Linux to run a game server from.
+
 <div align="center">
 
-# Remote Control
-
-**The Graal Remote Control, rewritten in C#: one program for Windows and Linux to run a game server from.**<br>
 RC chat, players, accounts and bans, a file browser, sync with git backups, and a script editor over the NPC-Control: with the
 Alpaxis list server built in, and any other network one setting away.
 
@@ -53,9 +52,20 @@ unpack it anywhere and start `RemoteControl` (`RemoteControl.exe`):
 tar -xzf RemoteControl-1.3.2-linux-x64.tar.gz && cd RemoteControl-1.3.2-linux-x64 && ./RemoteControl
 ```
 
-The folder holds the program, the few native libraries of the user interface, and `images/`, `sounds/`, `fonts/`,
-`language-specs/`, and `control2config.txt` (the default options),
-all of which you may change. On Linux it needs what every
+The package is one program file that unpacks its libraries, pictures, sounds, fonts, language files and default options into a
+temporary folder when it starts. The options are saved as `control2config.txt` in [your folder](#your-files).
+
+To replace a built-in file, make the folder beside the program or in [your folder](#your-files) and give your file the same name
+(the one beside the program wins when both have it):
+
+| Folder | Replaces |
+| --- | --- |
+| `images/` | pictures and icons, such as `images/rc_background.png` |
+| `sounds/` | sounds |
+| `language-specs/` | the editor colour schemes, such as `language-specs/nord.xml` |
+
+The names are those under [assets/runtime](assets/runtime). Files you don't replace stay built in; restart the program after a
+change. On Linux it needs what every
 desktop has: X11 (or XWayland), fontconfig and a font; the tray icon needs a StatusNotifier host (KDE has one, GNOME needs the
 AppIndicator extension that Ubuntu ships).
 
@@ -107,7 +117,7 @@ honoured). The folder keeps the name the C++ version used, so its users find the
 
 | File or folder | What it is |
 | --- | --- |
-| `control2config.txt` | the options (`key=value`); the first start copies the defaults from beside the program |
+| `control2config.txt` | the options (`key=value`); the first start writes the defaults |
 | `accounts.key`, `accounts.dat` | the saved accounts, encrypted (AES-256-GCM) with a key that never leaves this folder |
 | `listservers.conf` | your own list servers (`name<TAB>host<TAB>port`); Alpaxis is built in and not in this file |
 | `logs/` | the chat log (when switched on), the program's log and `crash.log` |
@@ -125,7 +135,7 @@ You need the .NET 11 SDK and nothing else.
 | --- | --- |
 | Build | `dotnet build RemoteControl.sln -c Release` (0 warnings; warnings are errors) |
 | Test | `dotnet test RemoteControl.sln -c Release --no-build` |
-| Packages | `scripts/publish.sh` (Linux, macOS, Git Bash) or `scripts/publish.ps1` (Windows): `publish/<system>/` and an archive for each of `linux-x64` and `win-x64`; name other systems as arguments |
+| Packages | `scripts/publish.sh` (Linux, macOS, Git Bash) or `scripts/publish.ps1` (Windows): `bin/<system>/` and an archive for each of `linux-x64` and `win-x64`; name other systems as arguments |
 
 The tests need no network, no screen and none of your files: the window tests draw into memory, and a test can never start a
 browser or any other program on your desktop. Two tests talk to a real network and run only when you name one
@@ -145,7 +155,7 @@ publishes the packages of every `v*` tag as a release ([release.yml](.github/wor
 | [`src/RemoteControl.Ui.*`](src) | one library per group of windows: `Start` (login, server list, list servers), `Session` (main window, options), `Players`, `Scripts`, `Files`, `Extensions` |
 | [`src/RemoteControl.App`](src/RemoteControl.App) | the program: start-up, sessions, the tray icon, the global hotkey, the MCP host |
 | [`tests/`](tests) | one test project per library, the fake servers and the screenless test kit they share |
-| [`assets/runtime`](assets/runtime) | pictures, sounds, fonts, language files, the GS2 reference and the default options, copied beside the executable |
+| [`assets/runtime`](assets/runtime) | pictures, sounds, fonts, language files and the default options, built into the published program |
 | [`scripts/`](scripts), [`.github/workflows`](.github/workflows) | packaging, and the builds GitHub runs |
 
 ## Documentation
@@ -181,8 +191,7 @@ On purpose:
   A folder the server does not open for the account any more stays among the folders you chose (the log says so): only a folder
   that is really empty leaves them.
 - HTML in private messages is shown as text; nothing is ever loaded from the network for a message.
-- On Windows the options, logs and message history moved from the program's folder to the user folder (the old options file is
-  read once and copied).
+- On Windows the options, logs and message history moved from the program's folder to the user folder.
 - With the Alpaxis servers in mind: class scripts and NPC flags are sent one line per string while every line fits in one (223
   bytes); one with a longer line is sent as comma text made so that the server cannot take it for strings, which an Alpaxis server
   that reads both forms tells apart without a guess (an older one cannot take such a line at all). The level list is that comma text
