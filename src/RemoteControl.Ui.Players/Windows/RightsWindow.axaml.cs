@@ -51,7 +51,7 @@ internal sealed partial class RightsWindow : RcWindow
         for (int row = 0; row < 10; row++) RightsGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         foreach ((string label, int bit, int column, int row) in Layout)
         {
-            var check = new CheckBox { Content = label, Name = "Right" + bit, IsChecked = rights.Has(bit), MinHeight = 0, Height = 25, Padding = new Avalonia.Thickness(6, 0, 0, 0), VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
+            var check = new CheckBox { Content = label, Name = "Right" + bit, IsChecked = rights.Has(bit), MinHeight = 0, Height = 25, Padding = new Avalonia.Thickness(6, 0, 0, 0), IsVisible = bit != 13, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
             Grid.SetColumn(check, column);
             Grid.SetRow(check, row);
             RightsGrid.Children.Add(check);
