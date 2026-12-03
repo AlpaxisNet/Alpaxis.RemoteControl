@@ -54,7 +54,7 @@ public sealed class GalleryTests
         int[][] positions = [[5, 15], [5, 48], [38, 15], [71, 15], [794, 15], [827, 15], [860, 15], [860, 48]];
         for (int index = 0; index < positions.Length; index++)
         {
-            var button = ImageButton.FromAssets(services.Assets, options.ButtonImages[index], options.ButtonImagesPressed[index]);
+            var button = new ImageButton { Source = services.Assets.ButtonIcon(RcOptions.ButtonNames[index], false), PressedSource = services.Assets.ButtonIcon(RcOptions.ButtonNames[index], true) };
             ToolTip.SetTip(button, RcOptions.ButtonNames[index]);
             Canvas.SetLeft(button, positions[index][0]);
             Canvas.SetTop(button, positions[index][1]);

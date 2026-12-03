@@ -17,28 +17,6 @@ public sealed partial record RcOptions
     private static ImmutableArray<OptionField> FieldTable => Table.Fields;
     private static Dictionary<string, OptionField> FieldsByKey => Table.ByKey;
 
-    /// <summary>
-    /// The normal picture of each graphical-menu button (keys <c>icon&lt;name&gt;</c>), in the order of <see cref="ButtonNames"/>.
-    /// Always 15 entries: a shorter array is completed with the defaults, a longer one is cut.
-    /// </summary>
-    public ImmutableArray<string> ButtonImages
-    {
-        get => _buttonImages;
-        init => _buttonImages = NormalizeButtons(value, DefaultButtonImages);
-    }
-    private readonly ImmutableArray<string> _buttonImages = DefaultButtonImages;
-
-    /// <summary>
-    /// The pressed picture of each graphical-menu button (keys <c>icon&lt;name&gt;pressed</c>), in the order of <see cref="ButtonNames"/>.
-    /// Always 15 entries.
-    /// </summary>
-    public ImmutableArray<string> ButtonImagesPressed
-    {
-        get => _buttonImagesPressed;
-        init => _buttonImagesPressed = NormalizeButtons(value, DefaultButtonImagesPressed);
-    }
-    private readonly ImmutableArray<string> _buttonImagesPressed = DefaultButtonImagesPressed;
-
     /// <summary>Every key of the options file, in the order the file is written.</summary>
     public static IReadOnlyList<string> Keys => Table.Keys;
 
@@ -113,14 +91,6 @@ public sealed partial record RcOptions
         var hash = new HashCode();
         foreach (OptionField field in FieldTable) hash.Add(field.Format(this), StringComparer.Ordinal);
         return hash.ToHashCode();
-    }
-
-    private static ImmutableArray<string> NormalizeButtons(ImmutableArray<string> value, ImmutableArray<string> defaults)
-    {
-        if (value.IsDefault) return defaults;
-        var builder = ImmutableArray.CreateBuilder<string>(defaults.Length);
-        for (int index = 0; index < defaults.Length; index++) builder.Add(index < value.Length ? value[index] ?? string.Empty : defaults[index]);
-        return builder.MoveToImmutable();
     }
 
     /// <summary>The key table, built on first use (after every static member of <see cref="RcOptions"/> is set).</summary>

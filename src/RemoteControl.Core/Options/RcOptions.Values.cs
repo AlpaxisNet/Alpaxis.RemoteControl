@@ -336,14 +336,8 @@ public sealed partial record RcOptions
     public string ImportMissingFolder { get => _importMissingFolder; init => _importMissingFolder = value ?? string.Empty; }
     private readonly string _importMissingFolder = "";
 
-    /// <summary>The names of the 15 graphical-menu buttons, in the order of <see cref="ButtonImages"/>; the keys are <c>icon&lt;name&gt;</c> and <c>icon&lt;name&gt;pressed</c>.</summary>
+    /// <summary>The names of the 15 graphical-menu buttons, in the order of the header; their pictures are cells of the button sheet.</summary>
     public static ImmutableArray<string> ButtonNames { get; } = ImmutableArray.Create("playerlist", "filebrowser", "accounts", "toalls", "options", "serverflags", "folderoptions", "serveroptions", "localnpcs", "classlist", "weaponlist", "npclist", "help", "levellist", "guiscripts");
-
-    /// <summary>The default picture of each button, in the order of <see cref="ButtonNames"/>.</summary>
-    public static ImmutableArray<string> DefaultButtonImages { get; } = ImmutableArray.Create("rc_playerlist_normal.png", "rc_filebrowser_normal.png", "rc_accounts_normal.png", "rc_toalls_normal.png", "rc_options_normal.png", "rc_serverflags_normal.png", "rc_folderoptions_normal.png", "rc_serveroptions_normal.png", "rc_localnpcs_normal.png", "rc_classlist_normal.png", "rc_weaponlist_normal.png", "rc_npclist_normal.png", "rc_help_normal.png", "rc_levellist_normal.png", "rc_guiscripts_normal.png");
-
-    /// <summary>The default pressed picture of each button, in the order of <see cref="ButtonNames"/>.</summary>
-    public static ImmutableArray<string> DefaultButtonImagesPressed { get; } = ImmutableArray.Create("rc_playerlist_normal.png", "rc_filebrowser_normal.png", "rc_accounts_normal.png", "rc_toalls_normal.png", "rc_options_normal.png", "rc_serverflags_normal.png", "rc_folderoptions_normal.png", "rc_serveroptions_normal.png", "rc_localnpcs_normal.png", "rc_classlist_normal.png", "rc_weaponlist_normal.png", "rc_npclist_normal.png", "rc_help_pressed.png", "rc_levellist_pressed.png", "rc_guiscripts_pressed.png");
 
     /// <summary>Builds the table of every key, in the order the file is written.</summary>
     private static ImmutableArray<OptionField> BuildFields()
@@ -415,12 +409,6 @@ public sealed partial record RcOptions
         fields.Add(OptionField.Flag("syncbackgroundtint", o => o.SyncBackgroundTint, (o, v) => o with { SyncBackgroundTint = v }));
         fields.Add(OptionField.Flag("backgroundtintsolid", o => o.BackgroundTintSolid, (o, v) => o with { BackgroundTintSolid = v }));
         fields.Add(OptionField.Text("timestampformat", o => o.TimestampFormat, (o, v) => o with { TimestampFormat = v }));
-        for (int index = 0; index < ButtonNames.Length; index++)
-        {
-            int slot = index;
-            fields.Add(OptionField.Text("icon" + ButtonNames[slot], o => o.ButtonImages[slot], (o, v) => o with { ButtonImages = o.ButtonImages.SetItem(slot, v) }));
-            fields.Add(OptionField.Text("icon" + ButtonNames[slot] + "pressed", o => o.ButtonImagesPressed[slot], (o, v) => o with { ButtonImagesPressed = o.ButtonImagesPressed.SetItem(slot, v) }));
-        }
         fields.Add(OptionField.Text("coloredit", o => o.ColorEdit, (o, v) => o with { ColorEdit = v }));
         fields.Add(OptionField.Text("coloreditback", o => o.ColorEditBack, (o, v) => o with { ColorEditBack = v }));
         fields.Add(OptionField.Text("colorchat", o => o.ColorChat, (o, v) => o with { ColorChat = v }));

@@ -16,7 +16,7 @@ public sealed class ImageButtonTests
     public void Shows_the_pressed_picture_and_clicks_on_release_inside()
     {
         using var env = new TestEnvironment();
-        var button = ImageButton.FromAssets(env.Services.Assets, "rc_options_normal.png", "rc_options_normal.png");
+        var button = new ImageButton { Source = env.Services.Assets.ButtonIcon("options", false), PressedSource = env.Services.Assets.ButtonIcon("options", true) };
         button.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
         button.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top;
         ToolTip.SetTip(button, "Options");
@@ -45,21 +45,10 @@ public sealed class ImageButtonTests
     }
 
     [AvaloniaFact]
-    public void The_pressed_picture_follows_the_cpp_rule()
-    {
-        using var env = new TestEnvironment();
-        AssetStore assets = env.Services.Assets;
-        Assert.Equal("rc_help_pressed.png", assets.PressedImageName("rc_help_normal.png", "rc_help_normal.png"));
-        Assert.Equal("custom.png", assets.PressedImageName("rc_help_normal.png", "custom.png"));
-        Assert.Equal("emote_kappa.png", assets.PressedImageName("emote_kappa.png", "emote_kappa.png"));
-        Assert.Equal("rc_nothing_normal.png", assets.PressedImageName("rc_nothing_normal.png", "rc_nothing_normal.png"));
-    }
-
-    [AvaloniaFact]
     public void A_disabled_button_does_not_click()
     {
         using var env = new TestEnvironment();
-        var button = new ImageButton { Source = env.Services.Assets.Get("rc_help_normal.png"), IsEnabled = false };
+        var button = new ImageButton { Source = env.Services.Assets.ButtonIcon("help", false), IsEnabled = false };
         bool clicked = false;
         button.Click += (_, _) => clicked = true;
         env.Show(new RcWindow(env.Services) { Content = new StackPanel { Children = { button } } }, 100, 60);

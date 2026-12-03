@@ -218,19 +218,6 @@
               <CheckBox Name="synccolors" Content="Sync colors with theme" />
               <CheckBox Name="roundedcorners" Content="Rounded app corners" />
             </UniformGrid>
-            <TextBlock Classes="section" Text="Header button pictures" />
-            <Grid Classes="form" ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto">
-              <TextBlock Classes="label" Text="Button:" />
-              <ComboBox Grid.Column="1" Grid.ColumnSpan="3" Name="ButtonPicker" HorizontalAlignment="Stretch" />
-              <TextBlock Classes="label" Grid.Row="1" Text="Picture:" />
-              <TextBox Grid.Row="1" Grid.Column="1" Name="ButtonNormal" />
-              <Image Grid.Row="1" Grid.Column="2" Name="ButtonNormalPreview" Width="28" Height="28" Margin="6,0,0,0" />
-              <Button Grid.Row="1" Grid.Column="3" Name="BrowseButtonNormal" Content="Browse" />
-              <TextBlock Classes="label" Grid.Row="2" Text="Pressed picture:" />
-              <TextBox Grid.Row="2" Grid.Column="1" Name="ButtonPressed" />
-              <Image Grid.Row="2" Grid.Column="2" Name="ButtonPressedPreview" Width="28" Height="28" Margin="6,0,0,0" />
-              <Button Grid.Row="2" Grid.Column="3" Name="BrowseButtonPressed" Content="Browse" />
-            </Grid>
           </StackPanel>
         </ScrollViewer>
       </TabItem>
