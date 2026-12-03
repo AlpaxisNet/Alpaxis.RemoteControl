@@ -15,7 +15,7 @@ namespace RemoteControl.Ui.Common;
 /// </summary>
 /// <example>
 /// <code>
-/// var options = ImageButton.FromAssets(services.Assets, "rc_options_normal.png", "rc_options_normal.png");
+/// var options = new ImageButton { Source = services.Assets.ButtonIcon("options", false), PressedSource = services.Assets.ButtonIcon("options", true) };
 /// ToolTip.SetTip(options, "Options");
 /// options.Click += UiSafe.Handler&lt;RoutedEventArgs&gt;((_, _) =&gt; OpenOptions(), "Header.Options");
 /// Canvas.SetLeft(options, 394); Canvas.SetTop(options, 15);
@@ -74,20 +74,6 @@ public sealed class ImageButton : Control, ICustomHitTest
         {
             if (SetAndRaise(IsPressedProperty, ref _isPressed, value)) PseudoClasses.Set(":pressed", value);
         }
-    }
-
-    /// <summary>
-    /// A button with the pictures of the options: <paramref name="normal"/> and the pressed picture chosen by
-    /// <see cref="AssetStore.PressedImageName"/>. A missing picture shows the store's placeholder.
-    /// </summary>
-    /// <param name="assets">The pictures.</param>
-    /// <param name="normal">The option <c>icon&lt;name&gt;</c>.</param>
-    /// <param name="pressed">The option <c>icon&lt;name&gt;pressed</c>.</param>
-    /// <returns>The button.</returns>
-    public static ImageButton FromAssets(AssetStore assets, string normal, string pressed)
-    {
-        ArgumentNullException.ThrowIfNull(assets);
-        return new ImageButton { Source = assets.Get(normal), PressedSource = assets.Get(assets.PressedImageName(normal, pressed)) };
     }
 
     /// <summary>Raises <see cref="Click"/> as if the button had been clicked.</summary>

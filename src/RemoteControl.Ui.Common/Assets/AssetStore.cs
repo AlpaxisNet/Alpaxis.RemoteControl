@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using RemoteControl.Core;
@@ -51,6 +52,13 @@ public sealed class AssetStore
 
     /// <summary>The status icon used when a status has no picture.</summary>
     public const string OnlineStatusIcon = "plisticononline.png";
+
+    /// <summary>The sheet of the graphical-menu buttons: 32 by 32 pictures in two rows (normal, pressed), from the second column on.</summary>
+    public const string SheetName = "rc_icons.png";
+
+    private const int ButtonCell = 32;
+    private static readonly string[] SheetButtons = ["accounts", "classlist", "datablocks", "filebrowser", "folderoptions", "guiscripts", "help", "levellist", "localnpcs", "npclist", "options", "playerlist", "serverflags", "serveroptions", "toalls", "weaponlist"];
+    private readonly Dictionary<(int X, int Y, int Size), Bitmap> _cells = new();
 
     private readonly object _gate = new();
     private readonly AppPaths _paths;
@@ -187,9 +195,20 @@ public sealed class AssetStore
         {
             _cache.Clear();
             _order.Clear();
+            _cells.Clear();
             _reported.Clear();
         }
         _appIcon = null;
+    }
+
+    /// <summary>The 32 by 32 picture of a graphical-menu button, from the sheet.</summary>
+    /// <param name="name">One of the button names (<c>options</c>, <c>help</c>, ...).</param>
+    /// <param name="pressed">The pressed picture instead of the normal one.</param>
+    /// <returns>The picture, or <see cref="Placeholder"/> for an unknown name.</returns>
+    public Bitmap ButtonIcon(string name, bool pressed)
+    {
+        int index = Array.IndexOf(SheetButtons, name);
+        return index < 0 ? Placeholder : Cell((index + 1) * ButtonCell, pressed ? ButtonCell : 0, ButtonCell);
     }
 
     /// <summary>
@@ -309,22 +328,6 @@ public sealed class AssetStore
         return null;
     }
 
-    /// <summary>
-    /// The pressed picture of a graphical-menu button (<c>onGraphicalButton</c>, <c>TRemoteFrame.cpp:1242-1249</c>): the option
-    /// <c>icon&lt;name&gt;pressed</c>, except when it equals the normal picture and a <c>..._pressed...</c> file exists beside it.
-    /// </summary>
-    /// <param name="normal">The normal picture name (option <c>icon&lt;name&gt;</c>).</param>
-    /// <param name="pressed">The pressed picture name (option <c>icon&lt;name&gt;pressed</c>).</param>
-    /// <returns>The picture name to show while the button is pressed.</returns>
-    public string PressedImageName(string normal, string pressed)
-    {
-        if (!string.Equals(normal, pressed, StringComparison.Ordinal)) return pressed;
-        int suffix = normal.LastIndexOf("_normal", StringComparison.Ordinal);
-        if (suffix < 0) return pressed;
-        string candidate = normal[..suffix] + "_pressed" + normal[(suffix + 7)..];
-        return Exists(candidate) ? candidate : pressed;
-    }
-
     private Bitmap? Load(string path)
     {
         try
@@ -353,6 +356,16 @@ public sealed class AssetStore
             Report(path, "The picture " + path + " could not be read.", exception);
             return null;
         }
+    }
+
+    private Bitmap Cell(int x, int y, int size)
+    {
+        lock (_gate)
+            if (_cells.TryGetValue((x, y, size), out Bitmap? known)) return known;
+        if (!TryGet(SheetName, out Bitmap? sheet)) return Placeholder;
+        var cell = new RenderTargetBitmap(new PixelSize(size, size), new Vector(96, 96));
+        using (DrawingContext context = cell.CreateDrawingContext()) context.DrawImage(sheet, new Rect(x, y, size, size), new Rect(0, 0, size, size));
+        lock (_gate) return _cells.TryAdd((x, y, size), cell) ? cell : _cells[(x, y, size)];
     }
 
     private void Report(string path, string message, Exception? exception)

@@ -181,7 +181,6 @@ internal sealed partial class MainWindow : RcWindow, ISessionChat, IMainWindowIn
     private void OnOptionsChanged(OptionsChangedEventArgs e)
     {
         if (e.Contains(OptionKeys.GraphicalMenu)) ApplyLayout();
-        if (e.Keys.Any(key => key.StartsWith("icon", StringComparison.Ordinal))) UpdateButtonImages();
         if (e.Contains(OptionKeys.Background, OptionKeys.BackgroundTint, OptionKeys.BackgroundTintSolid)) HeaderBackground.ApplyBackgroundOptions(_context.App.Paths, e.Current);
         if (e.Contains(OptionKeys.LabelServers)) UpdateServerLabel();
         if (e.Contains(OptionKeys.LabelNpcServer)) NpcServerLabel.Text = e.Current.LabelNpcServer;

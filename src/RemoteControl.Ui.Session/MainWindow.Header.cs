@@ -107,7 +107,7 @@ internal sealed partial class MainWindow
         HeaderBackground.ApplyBackgroundOptions(_context.App.Paths, options);
         for (int index = 0; index < _buttons.Length; index++)
         {
-            ImageButton button = ImageButton.FromAssets(_context.App.Assets, options.ButtonImages[index], options.ButtonImagesPressed[index]);
+            ImageButton button = new() { Source = _context.App.Assets.ButtonIcon(RcOptions.ButtonNames[index], false), PressedSource = _context.App.Assets.ButtonIcon(RcOptions.ButtonNames[index], true) };
             button.Name = "Button_" + RcOptions.ButtonNames[index];
             ToolTip.SetTip(button, HeaderLayout.ToolTips[index]);
             string tool = HeaderLayout.Tools[index];
@@ -129,17 +129,6 @@ internal sealed partial class MainWindow
         Canvas.SetLeft(label, x);
         Canvas.SetTop(label, y);
         HeaderCanvas.Children.Add(label);
-    }
-
-    private void UpdateButtonImages()
-    {
-        RcOptions options = _context.App.Options.Current;
-        for (int index = 0; index < _buttons.Length; index++)
-        {
-            string normal = options.ButtonImages[index];
-            _buttons[index].Source = _context.App.Assets.Get(normal);
-            _buttons[index].PressedSource = _context.App.Assets.Get(_context.App.Assets.PressedImageName(normal, options.ButtonImagesPressed[index]));
-        }
     }
 
     /// <summary>Classic menu bar or graphical header, as <c>graphicalmenu</c> says (switched at once; the C++ needed a new window).</summary>
