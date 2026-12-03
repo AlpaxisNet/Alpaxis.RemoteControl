@@ -36,9 +36,6 @@ public sealed class OptionsTests
         Assert.True(options.AutoReconnectNc);
         Assert.Equal("rc_background.png", options.Background);
         Assert.Equal("[%I:%M %p]", options.TimestampFormat);
-        Assert.Equal("rc_playerlist_normal.png", options.ButtonImages[0]);
-        Assert.Equal("rc_npclist_normal.png", options.ButtonImagesPressed[11]);
-        Assert.Equal("rc_help_pressed.png", options.ButtonImagesPressed[12]);
         Assert.Equal("#00ff00", options.ColorEdit);
         Assert.Equal("Server:", options.LabelServers);
         Assert.Equal("Players:", options.LabelPlayers);
@@ -102,7 +99,6 @@ public sealed class OptionsTests
         Assert.StartsWith("nickname=\nnomassmessages=false\n", text);
         Assert.Contains("\nafktimeout=15\n", text);
         Assert.Contains("\nwebbrowsers=firefox,mozilla,konqueror,netscape\n", text);
-        Assert.Contains("\niconhelppressed=rc_help_pressed.png\n", text);
         Assert.EndsWith("mcpfileroots=.\nmcpserverscope=\nmcpreferencefolders=\nimportmissingfolder=\n", text);
         Assert.Equal(RcOptions.Keys.Count, text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
     }
@@ -124,7 +120,6 @@ public sealed class OptionsTests
         Assert.True(o.RemoveLineComments);
         Assert.True(o.RemoveBlockComments);
         Assert.Equal(["firefox", "mozilla", "konqueror", "netscape"], o.WebBrowsers.ToArray());
-        Assert.Equal("rc_guiscripts_pressed.png", o.ButtonImagesPressed[14]);
     }
 
     [Fact]
@@ -204,16 +199,7 @@ public sealed class OptionsTests
     }
 
     [Fact]
-    public void Button_arrays_always_have_fifteen_entries()
-    {
-        RcOptions shortArray = RcOptions.Defaults with { ButtonImages = ["only.png"] };
-        Assert.Equal(15, shortArray.ButtonImages.Length);
-        Assert.Equal("only.png", shortArray.ButtonImages[0]);
-        Assert.Equal("rc_filebrowser_normal.png", shortArray.ButtonImages[1]);
-        RcOptions viaKey = RcOptions.Defaults.WithValue(OptionKeys.ButtonImage("levellist", pressed: true), "custom.png");
-        Assert.Equal("custom.png", viaKey.ButtonImagesPressed[13]);
-        Assert.Equal(15, RcOptions.ButtonNames.Length);
-    }
+    public void There_are_fifteen_header_buttons() => Assert.Equal(15, RcOptions.ButtonNames.Length);
 
     [Fact]
     public void A_value_with_a_line_break_is_refused_and_the_file_is_unchanged()

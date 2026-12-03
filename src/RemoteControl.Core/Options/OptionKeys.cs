@@ -290,10 +290,4 @@ public static class OptionKeys
 
     /// <summary>The key of <see cref="RcOptions.ImportMissingFolder"/>.</summary>
     public const string ImportMissingFolder = "importmissingfolder";
-
-    /// <summary>The key of the picture of a graphical-menu button.</summary>
-    /// <param name="buttonName">One of <see cref="RcOptions.ButtonNames"/>.</param>
-    /// <param name="pressed">The pressed picture instead of the normal one.</param>
-    /// <returns><c>icon&lt;name&gt;</c> or <c>icon&lt;name&gt;pressed</c>.</returns>
-    public static string ButtonImage(string buttonName, bool pressed = false) => "icon" + buttonName + (pressed ? "pressed" : string.Empty);
 }

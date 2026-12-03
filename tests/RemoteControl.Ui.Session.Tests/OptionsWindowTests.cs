@@ -179,22 +179,10 @@ public sealed class OptionsWindowTests
     }
 
     [AvaloniaFact]
-    public void Button_pictures_and_approvals_are_saved()
+    public void Approvals_are_saved()
     {
         using var test = new TestSession(options: o => o with { McpApproveWeapon = true, McpApproveNpc = true });
         OptionsWindow window = Show(test);
-        var picker = TestUi.Find<ComboBox>(window, "ButtonPicker");
-        SelectTabOf(window, picker);
-        picker.SelectedIndex = 4;
-        TestUi.Settle();
-        TextBox normal = TestUi.Find<TextBox>(window, "ButtonNormal");
-        Assert.Equal("rc_options_normal.png", normal.Text);
-        normal.Focus();
-        normal.Text = "rc_help_normal.png";
-        TestUi.PressKey(window, Key.Enter);
-        Assert.Equal("rc_help_normal.png", test.Environment.Options.ButtonImages[4]);
-        Assert.Equal("rc_help_normal.png", test.Environment.Options.GetValue("iconoptions"));
-
         SelectTabOf(window, TestUi.Find<Button>(window, "ResetApprovals"));
         Press(TestUi.Find<Button>(window, "ResetApprovals"));
         Assert.False(test.Environment.Options.McpApproveWeapon);

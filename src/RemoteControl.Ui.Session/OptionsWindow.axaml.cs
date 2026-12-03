@@ -96,9 +96,6 @@ internal sealed partial class OptionsWindow : RcWindow
         List<string> fonts = SystemFontNames();
         foreach (ComboBox box in new[] { chatfontfamily, scriptfontfamily })
             foreach (string font in fonts) box.Items.Add(font);
-        for (int index = 0; index < RcOptions.ButtonNames.Length; index++)
-            ButtonPicker.Items.Add(new ComboBoxItem { Content = HeaderLayout.ToolTips[index] + " (" + RcOptions.ButtonNames[index] + ")", Tag = index });
-        ButtonPicker.SelectedIndex = 0;
     }
 
     private static List<string> SystemFontNames()
@@ -125,7 +122,6 @@ internal sealed partial class OptionsWindow : RcWindow
             foreach ((string key, Control control) in _fields) Show(control, options.GetValue(key), key);
             syntaxtheme.IsEnabled = !options.SyncSyntaxTheme;
             backgroundtint.IsEnabled = !options.SyncBackgroundTint;
-            ShowButtonPicture();
         }
         finally
         {
@@ -238,11 +234,6 @@ internal sealed partial class OptionsWindow : RcWindow
         BrowseLog.Click += Browse(async () => await FilePickers.SaveFileAsync(this, "RC chat log", Path.GetFileName(_context.App.Paths.ChatLogFile(Current)), "txt").ConfigureAwait(true), chatlogfile, OptionKeys.ChatLogFile);
         BrowseAutocomplete.Click += Browse(async () => await FilePickers.OpenFileAsync(this, "Autocomplete source").ConfigureAwait(true), autocompletesource, OptionKeys.AutocompleteSource);
         BrowseBackground.Click += Browse(async () => ImageName(await FilePickers.OpenFileAsync(this, "Background image", FilePickers.Images, _context.App.Paths.ImagesDirectory).ConfigureAwait(true)), background, OptionKeys.Background);
-        ButtonPicker.SelectionChanged += UiSafe.Handler<SelectionChangedEventArgs>((_, _) => ShowButtonPicture(), "Options.ButtonPicker");
-        WireButtonPicture(ButtonNormal, pressed: false);
-        WireButtonPicture(ButtonPressed, pressed: true);
-        BrowseButtonNormal.Click += UiSafe.AsyncHandler<RoutedEventArgs>((_, _) => BrowseButtonPictureAsync(false), "Options.BrowseButtonNormal");
-        BrowseButtonPressed.Click += UiSafe.AsyncHandler<RoutedEventArgs>((_, _) => BrowseButtonPictureAsync(true), "Options.BrowseButtonPressed");
         ViewAudit.Click += UiSafe.AsyncHandler<RoutedEventArgs>((_, _) => ViewAuditLogAsync(), "Options.ViewAudit");
         ClearAudit.Click += UiSafe.AsyncHandler<RoutedEventArgs>((_, _) => ClearAuditLogAsync(), "Options.ClearAudit");
     }
@@ -284,8 +275,6 @@ internal sealed partial class OptionsWindow : RcWindow
         if (_context is null || IsClosed) return;
         foreach ((string key, Control control) in _fields)
             if (control is TextBox box && key != OptionKeys.GlobalHotkey) Commit(key, box);
-        CommitButtonPicture(ButtonNormal, false);
-        CommitButtonPicture(ButtonPressed, true);
     }
 
     private void Set(string key, string value)
@@ -375,57 +364,6 @@ internal sealed partial class OptionsWindow : RcWindow
     {
         Set(OptionKeys.GlobalHotkey, globalhotkey.Text ?? string.Empty);
         globalhotkey.Focus();
-    }
-
-    // ---- Button pictures -------------------------------------------------------------------------------------------------
-
-    private int SelectedButton => ButtonPicker.SelectedItem is ComboBoxItem { Tag: int index } ? index : 0;
-
-    private void ShowButtonPicture()
-    {
-        int index = SelectedButton;
-        RcOptions options = Current;
-        bool loading = _loading;
-        _loading = true;
-        try
-        {
-            ButtonNormal.Text = options.ButtonImages[index];
-            ButtonPressed.Text = options.ButtonImagesPressed[index];
-            ButtonNormalPreview.Source = _context.App.Assets.Get(options.ButtonImages[index]);
-            ButtonPressedPreview.Source = _context.App.Assets.Get(_context.App.Assets.PressedImageName(options.ButtonImages[index], options.ButtonImagesPressed[index]));
-        }
-        finally
-        {
-            _loading = loading;
-        }
-    }
-
-    private void WireButtonPicture(TextBox box, bool pressed)
-    {
-        box.LostFocus += UiSafe.Handler<RoutedEventArgs>((_, _) => CommitButtonPicture(box, pressed), "Options.ButtonPicture");
-        box.AddHandler(KeyDownEvent, UiSafe.Handler<KeyEventArgs>((_, e) =>
-        {
-            if (e.Key == Key.Enter) CommitButtonPicture(box, pressed);
-        }, "Options.ButtonPicture"), RoutingStrategies.Tunnel);
-    }
-
-    private void CommitButtonPicture(TextBox box, bool pressed)
-    {
-        if (_loading || IsClosed) return;
-        string key = "icon" + RcOptions.ButtonNames[SelectedButton] + (pressed ? "pressed" : string.Empty);
-        string text = (box.Text ?? string.Empty).Trim();
-        if (text.Length == 0) return;
-        Set(key, text);
-        ShowButtonPicture();
-    }
-
-    private async Task BrowseButtonPictureAsync(bool pressed)
-    {
-        string? chosen = ImageName(await FilePickers.OpenFileAsync(this, "Button picture", FilePickers.Images, _context.App.Paths.ImagesDirectory).ConfigureAwait(true));
-        if (string.IsNullOrEmpty(chosen) || IsClosed) return;
-        TextBox box = pressed ? ButtonPressed : ButtonNormal;
-        box.Text = chosen;
-        CommitButtonPicture(box, pressed);
     }
 
     // ---- MCP audit log ---------------------------------------------------------------------------------------------------
