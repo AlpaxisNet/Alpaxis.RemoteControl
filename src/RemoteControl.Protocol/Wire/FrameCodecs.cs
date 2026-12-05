@@ -29,11 +29,8 @@ internal interface IFrameCodec
 /// <summary>Frame helpers shared by the codecs.</summary>
 internal static class Frames
 {
-    /// <summary>
-    /// The largest frame body a client sends. The length prefix is 16 bits, but the Alpaxis game server reads it as a signed short,
-    /// so bodies of 32768 bytes or more would be misread.
-    /// </summary>
-    public const int MaxClientBody = 0x7FFF;
+    /// <summary>The largest frame body a client sends; the game server accepts the extended length header up to this size.</summary>
+    public const int MaxClientBody = MaxFrameBody;
 
     /// <summary>
     /// The 16-bit length that announces an extended header: a frame whose body is 65,535 bytes or more is written as

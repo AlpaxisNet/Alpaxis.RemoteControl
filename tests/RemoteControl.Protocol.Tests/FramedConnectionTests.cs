@@ -42,9 +42,9 @@ public sealed class FrameHeaderTests
     }
 
     [Fact]
-    public void A_client_still_refuses_a_body_over_32767_bytes()
+    public void A_client_refuses_a_body_over_the_frame_limit()
     {
-        Assert.Throws<PacketTooLongException>(() => Frames.WithLength(new byte[40000]));
+        Assert.Throws<PacketTooLongException>(() => Frames.WithLength(new byte[Frames.MaxFrameBody + 1]));
     }
 }
 

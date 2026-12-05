@@ -14,22 +14,22 @@
     <Border Margin="5" BorderThickness="1" BorderBrush="{DynamicResource RcBorderBrush}" CornerRadius="4" Padding="5">
       <DockPanel>
         <TextBlock DockPanel.Dock="Top" Text=" NPCs " FontWeight="SemiBold" Margin="0,0,0,4" />
-        <Grid x:Name="Header" DockPanel.Dock="Top" ColumnDefinitions="60,180,120,*" Margin="6,0,0,2">
-          <Button x:Name="SortId" Grid.Column="0" Content="ID" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,2" />
-          <Button x:Name="SortName" Grid.Column="1" Content="Name" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,2" />
-          <Button x:Name="SortType" Grid.Column="2" Content="Type" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,2" />
-          <Button x:Name="SortLevel" Grid.Column="3" Content="Level" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,2" />
+        <Grid x:Name="Header" DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,Auto,Auto" Margin="6,0,0,2">
+          <Button x:Name="SortId" Grid.Column="0" Content="ID" Width="{DynamicResource Npc0}" HorizontalContentAlignment="Left" Padding="6,2" />
+          <Button x:Name="SortName" Grid.Column="1" Content="Name" Width="{DynamicResource Npc1}" HorizontalContentAlignment="Left" Padding="6,2" />
+          <Button x:Name="SortType" Grid.Column="2" Content="Type" Width="{DynamicResource Npc2}" HorizontalContentAlignment="Left" Padding="6,2" />
+          <Button x:Name="SortLevel" Grid.Column="3" Content="Level" Width="{DynamicResource Npc3}" HorizontalContentAlignment="Left" Padding="6,2" />
         </Grid>
         <Panel>
           <ListBox x:Name="NpcList" SelectionMode="Single">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="local:NpcRow">
-                <Grid ColumnDefinitions="60,180,120,*">
-                  <TextBlock Grid.Column="0" Text="{Binding Id}" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="4,0" />
-                  <TextBlock Grid.Column="2" Text="{Binding Type}" TextTrimming="CharacterEllipsis" Margin="4,0" />
-                  <TextBlock Grid.Column="3" Text="{Binding Level}" TextTrimming="CharacterEllipsis" Margin="4,0" />
-                </Grid>
+                <StackPanel Orientation="Horizontal">
+                  <Border Width="{DynamicResource Npc0}"><TextBlock Text="{Binding Id}" TextTrimming="CharacterEllipsis" /></Border>
+                  <Border Width="{DynamicResource Npc1}"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="4,0" /></Border>
+                  <Border Width="{DynamicResource Npc2}"><TextBlock Text="{Binding Type}" TextTrimming="CharacterEllipsis" Margin="4,0" /></Border>
+                  <Border Width="{DynamicResource Npc3}"><TextBlock Text="{Binding Level}" TextTrimming="CharacterEllipsis" Margin="4,0" /></Border>
+                </StackPanel>
               </DataTemplate>
             </ListBox.ItemTemplate>
             <ListBox.ContextMenu>
