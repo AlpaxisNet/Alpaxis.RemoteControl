@@ -106,8 +106,8 @@ public sealed class ServerListTests
 
         Assert.False(result.Success);
         Assert.False(list.IsClosed);
-        Assert.Equal("The server is full.", list.Status);
-        Assert.True(list.StatusIsError);
+        Assert.Equal("The server is full.", result.Error);
+        Assert.Equal(string.Empty, list.Status);
         Assert.True(TestUi.Find<Button>(list, "ConnectButton").IsEnabled);
 
         fixture.Connect = _ => throw new InvalidOperationException("boom");

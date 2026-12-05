@@ -90,28 +90,30 @@
               <Border x:Name="ClassicView" BorderBrush="{DynamicResource RcBorderBrush}" BorderThickness="1" Background="{DynamicResource RcEditorBrush}">
                 <DockPanel>
                   <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource RcBorderBrush}" BorderThickness="0,0,0,1" Background="{DynamicResource RcSurfaceBrush}">
-                    <Grid ColumnDefinitions="290,60,70,145,*">
-                      <Button x:Name="SortName" Classes="header" Grid.Column="0" Content="Name" />
-                      <Button x:Name="SortRights" Classes="header" Grid.Column="1" Content="Rights" />
-                      <Button x:Name="SortSize" Classes="header" Grid.Column="2" Content="Size" />
-                      <Button x:Name="SortModified" Classes="header" Grid.Column="3" Content="Modified" />
+                    <Grid x:Name="FileHeader" ColumnDefinitions="Auto,Auto,Auto,Auto,*">
+                      <Button x:Name="SortName" Classes="header" Grid.Column="0" Content="Name" Width="{DynamicResource File0}" />
+                      <Button x:Name="SortRights" Classes="header" Grid.Column="1" Content="Rights" Width="{DynamicResource File1}" />
+                      <Button x:Name="SortSize" Classes="header" Grid.Column="2" Content="Size" Width="{DynamicResource File2}" />
+                      <Button x:Name="SortModified" Classes="header" Grid.Column="3" Content="Modified" Width="{DynamicResource File3}" />
                     </Grid>
                   </Border>
                   <ListBox x:Name="FileList" SelectionMode="Multiple" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Auto">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="local:FileRow">
-                        <Grid ColumnDefinitions="288,60,70,145" Background="Transparent">
-                          <StackPanel Orientation="Horizontal" Spacing="4">
-                            <Panel Width="16" Height="16">
-                              <Image Source="{Binding Icon}" Width="16" Height="16" IsVisible="{Binding !IsDirectory}" />
-                              <Path Data="{StaticResource FolderClosedGeometry}" Fill="{DynamicResource RcAccentBrush}" Stretch="Uniform" IsVisible="{Binding IsDirectory}" />
-                            </Panel>
-                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                          </StackPanel>
-                          <TextBlock Grid.Column="1" Text="{Binding Rights}" Margin="6,0,0,0" VerticalAlignment="Center" />
-                          <TextBlock Grid.Column="2" Text="{Binding SizeText}" Margin="6,0,0,0" VerticalAlignment="Center" />
-                          <TextBlock Grid.Column="3" Text="{Binding ModifiedText}" Margin="6,0,0,0" VerticalAlignment="Center" />
-                        </Grid>
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                          <Border Width="{DynamicResource File0}" ClipToBounds="True">
+                            <DockPanel Margin="0,0,2,0">
+                              <Panel DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,4,0">
+                                <Image Source="{Binding Icon}" Width="16" Height="16" IsVisible="{Binding !IsDirectory}" />
+                                <Path Data="{StaticResource FolderClosedGeometry}" Fill="{DynamicResource RcAccentBrush}" Stretch="Uniform" IsVisible="{Binding IsDirectory}" />
+                              </Panel>
+                              <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                          </Border>
+                          <Border Width="{DynamicResource File1}" ClipToBounds="True"><TextBlock Text="{Binding Rights}" Margin="6,0,0,0" VerticalAlignment="Center" /></Border>
+                          <Border Width="{DynamicResource File2}" ClipToBounds="True"><TextBlock Text="{Binding SizeText}" Margin="6,0,0,0" VerticalAlignment="Center" /></Border>
+                          <Border Width="{DynamicResource File3}" ClipToBounds="True"><TextBlock Text="{Binding ModifiedText}" Margin="6,0,0,0" VerticalAlignment="Center" /></Border>
+                        </StackPanel>
                       </DataTemplate>
                     </ListBox.ItemTemplate>
                   </ListBox>
@@ -149,6 +151,11 @@
                 <Image x:Name="PreviewImage" Stretch="None" />
                 <TextBlock x:Name="PreviewLabel" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="360" />
               </StackPanel>
+            </Border>
+          </Popup>
+          <Popup x:Name="DragGhost" Placement="AnchorAndGravity" PlacementAnchor="TopLeft" PlacementGravity="BottomRight" IsLightDismissEnabled="False" IsHitTestVisible="False">
+            <Border Padding="8,4" BorderThickness="1" Background="{DynamicResource RcSurfaceBrush}" BorderBrush="{DynamicResource RcBorderBrush}">
+              <TextBlock x:Name="DragGhostText" MaxWidth="320" TextTrimming="CharacterEllipsis" />
             </Border>
           </Popup>
           <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="Transparent" />

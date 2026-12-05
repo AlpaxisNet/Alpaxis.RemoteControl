@@ -94,9 +94,16 @@ public sealed class ListSearchTests
         Assert.Equal(3, list.SelectedIndex);
         TestUi.PressKey(window, Key.Back);
         Assert.Equal("BRAV", search.Query);
+        Assert.Equal(1, list.SelectedIndex);
+        Assert.True(search.IsOpen);
+        TestUi.PressKey(window, Key.Down);
         Assert.Equal(3, list.SelectedIndex);
+        TestUi.PressKey(window, Key.Up);
+        Assert.Equal(1, list.SelectedIndex);
         Assert.False(search.Type("zzz"));
-        Assert.Equal(3, list.SelectedIndex);
+        Assert.Equal(1, list.SelectedIndex);
+        TestUi.PressKey(window, Key.Escape);
+        Assert.False(search.IsOpen);
     }
 
     [AvaloniaFact]

@@ -2,7 +2,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -11,9 +14,8 @@ namespace RemoteControl.Ui.Common;
 /// <summary>
 /// Type-to-search for lists and trees (<c>TTreeSearch.h</c>: GTK's interactive search with a case-insensitive "contains" match).
 /// Typing while a <see cref="ListBox"/>, <see cref="TreeView"/> or other <see cref="SelectingItemsControl"/> has
-/// the focus selects the first item, from the selected one on and wrapping around, whose text contains what was typed (case ignored).
-/// Typed characters add up; after <see cref="ResetDelay"/> without typing, or Escape, the search starts again. Backspace removes the
-/// last character. Text typed into a text box inside an item is left alone. For a tree, the expanded (visible) items are searched.
+/// the focus shows a search box and selects the first item whose text contains what was typed (case ignored). Up and Down step through
+/// the matches, Ctrl+F opens the box, and Escape, Enter or <see cref="ResetDelay"/> without typing closes it. Text typed into a text box inside an item is left alone. For a tree, the expanded (visible) items are searched.
 /// </summary>
 /// <example>
 /// <code>
@@ -28,6 +30,8 @@ public sealed class ListSearch : IDisposable
     private readonly Control _control;
     private readonly Func<object, string?> _textOf;
     private readonly DispatcherTimer _reset;
+    private readonly Popup _popup;
+    private readonly TextBlock _box;
     private bool _disposed;
 
     private ListSearch(Control control, Func<object, string?>? textOf)
@@ -37,13 +41,41 @@ public sealed class ListSearch : IDisposable
         _tree = control as TreeView;
         _textOf = textOf ?? (item => item is ContentControl { Content: { } content } ? content.ToString() : item?.ToString());
         _reset = new DispatcherTimer { Interval = ResetDelay };
-        _reset.Tick += (_, _) => { _reset.Stop(); Query = string.Empty; };
+        _reset.Tick += (_, _) => Close();
+        _box = new TextBlock { MinWidth = 140, TextTrimming = TextTrimming.CharacterEllipsis };
+        var frame = new Border { Child = _box, Padding = new Thickness(8, 4), BorderThickness = new Thickness(1) };
+        frame.Bind(Border.BackgroundProperty, frame.GetResourceObservable("RcSurfaceBrush"));
+        frame.Bind(Border.BorderBrushProperty, frame.GetResourceObservable("RcAccentBrush"));
+        _popup = new Popup { PlacementTarget = control, Placement = PlacementMode.AnchorAndGravity, PlacementAnchor = PopupAnchor.BottomRight, PlacementGravity = PopupGravity.TopLeft, IsHitTestVisible = false, Child = frame };
+        ((ISetLogicalParent)_popup).SetParent(control);
         control.AddHandler(InputElement.TextInputEvent, OnTextInput, RoutingStrategies.Bubble);
         control.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        control.DetachedFromVisualTree += OnDetached;
     }
 
-    /// <summary>How long a pause starts a new search (one second, close to GTK's).</summary>
-    public static TimeSpan ResetDelay { get; } = TimeSpan.FromSeconds(1);
+    /// <summary>How long a pause closes the search box.</summary>
+    public static TimeSpan ResetDelay { get; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Whether the search box is shown.</summary>
+    public bool IsOpen => _popup.IsOpen;
+
+    /// <summary>Shows the search box and restarts its timeout.</summary>
+    public void Open()
+    {
+        if (_disposed) return;
+        _box.Text = Query;
+        if (TopLevel.GetTopLevel(_control) is not null) _popup.IsOpen = true;
+        _reset.Stop();
+        _reset.Start();
+    }
+
+    /// <summary>Hides the search box and forgets what was typed.</summary>
+    public void Close()
+    {
+        _reset.Stop();
+        Query = string.Empty;
+        _popup.IsOpen = false;
+    }
 
     /// <summary>What was typed so far.</summary>
     public string Query { get; private set; } = string.Empty;
@@ -91,9 +123,8 @@ public sealed class ListSearch : IDisposable
     {
         if (_disposed || string.IsNullOrEmpty(text)) return false;
         Query += text;
-        _reset.Stop();
-        _reset.Start();
-        return Search();
+        Open();
+        return Search(0);
     }
 
     /// <summary>Removes the behaviour.</summary>
@@ -101,25 +132,40 @@ public sealed class ListSearch : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _reset.Stop();
+        Close();
         _control.RemoveHandler(InputElement.TextInputEvent, OnTextInput);
         _control.RemoveHandler(InputElement.KeyDownEvent, OnKeyDown);
+        _control.DetachedFromVisualTree -= OnDetached;
     }
 
-    private bool Search()
+    private void OnDetached(object? sender, VisualTreeAttachmentEventArgs e) => Close();
+
+    private static int Find(IReadOnlyList<string?> texts, int current, int step, string query)
     {
-        if (_tree is not null) return SearchTree();
+        if (step == 0) return FindNext(texts, 0, query);
+        for (int moved = 1; moved <= texts.Count; moved++)
+        {
+            int index = ((current + step * moved) % texts.Count + texts.Count) % texts.Count;
+            if (Matches(texts[index], query)) return index;
+        }
+        return -1;
+    }
+
+    private bool Search(int step)
+    {
+        if (Query.Length == 0) return false;
+        if (_tree is not null) return SearchTree(step);
         if (_list is null) return false;
         var items = _list.Items.Cast<object?>().ToList();
         var texts = items.Select(item => item is null ? null : _textOf(item)).ToList();
-        int index = FindNext(texts, Math.Max(0, _list.SelectedIndex), Query);
+        int index = Find(texts, _list.SelectedIndex, step, Query);
         if (index < 0) return false;
         _list.SelectedIndex = index;
         if (_list is ListBox listBox && items[index] is { } item) listBox.ScrollIntoView(item);
         return true;
     }
 
-    private bool SearchTree()
+    private bool SearchTree(int step)
     {
         TreeView tree = _tree!;
         var visible = new List<(TreeViewItem Container, object Item)>();
@@ -138,7 +184,7 @@ public sealed class ListSearch : IDisposable
         for (int index = 0; index < visible.Count; index++)
             if (ReferenceEquals(visible[index].Item, tree.SelectedItem)) { start = index; break; }
         var texts = visible.Select(entry => _textOf(entry.Item is TreeViewItem own && ReferenceEquals(own, entry.Container) ? (own.Header ?? own) : entry.Item)).ToList();
-        int found = FindNext(texts, start, Query);
+        int found = Find(texts, start, step, Query);
         if (found < 0) return false;
         tree.SelectedItem = visible[found].Item;
         visible[found].Container.BringIntoView();
@@ -153,23 +199,34 @@ public sealed class ListSearch : IDisposable
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Source is TextBox || Query.Length == 0) return;
-        if (e.Key == Key.Escape)
+        if (e.Source is TextBox) return;
+        if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
         {
-            Query = string.Empty;
-            _reset.Stop();
+            Open();
             e.Handled = true;
+            return;
         }
-        else if (e.Key == Key.Back)
+        if (Query.Length == 0 && !IsOpen) return;
+        switch (e.Key)
         {
-            Query = Query[..^1];
-            _reset.Stop();
-            if (Query.Length > 0)
-            {
-                _reset.Start();
-                Search();
-            }
-            e.Handled = true;
+            case Key.Escape:
+                Close();
+                break;
+            case Key.Back when Query.Length > 0:
+                Query = Query[..^1];
+                if (Query.Length == 0) Close();
+                else { Open(); Search(0); }
+                break;
+            case Key.Up or Key.Down when Query.Length > 0:
+                Open();
+                Search(e.Key == Key.Down ? 1 : -1);
+                break;
+            case Key.Enter:
+                Close();
+                return;
+            default:
+                return;
         }
+        e.Handled = true;
     }
 }
