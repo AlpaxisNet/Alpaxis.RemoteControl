@@ -465,10 +465,11 @@ public sealed class SessionRobustnessTests
         (RcSession session, FakeConnection client) = await ConnectAsync(server);
         using (session)
         {
-            Task<TextEventArgs> error = Next<TextEventArgs>(h => session.ProtocolError += h, h => session.ProtocolError -= h);
-            string noise = RcText.GetString(RandomBytes(150_000, 1).Select(value => value == '\n' ? (byte)'x' : value).ToArray());
-            Assert.False(await session.UploadServerOptionsAsync(noise).Within());
-            Assert.Contains("not sent", (await error).Text);
+            var error = new TaskCompletionSource<TextEventArgs>();
+            session.ProtocolError += (_, args) => error.TrySetResult(args);
+            string noise = RcText.GetString(RandomBytes(Frames.MaxFrameBody + 100_000, 1).Select(value => value == '\n' ? (byte)'x' : value).ToArray());
+            Assert.False(await session.UploadServerOptionsAsync(noise).WaitAsync(TimeSpan.FromSeconds(60)));
+            Assert.Contains("not sent", (await error.Task.WaitAsync(TimeSpan.FromSeconds(60))).Text);
             Assert.NotNull(session.LastError);
 
             Assert.False(await session.SendToAllAsync(new string('x', 300)).Within());

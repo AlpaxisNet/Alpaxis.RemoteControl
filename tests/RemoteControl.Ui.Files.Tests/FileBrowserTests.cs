@@ -465,6 +465,21 @@ public sealed class FileBrowserTests
     }
 
     [AvaloniaFact]
+    public async Task Dragging_a_selected_file_keeps_the_whole_selection()
+    {
+        using var f = new Fixture();
+        FileBrowserWindow window = f.OpenWithListing("levels/", Fixture.File("a.nw"), Fixture.File("b.nw"));
+        var list = TestUi.Find<ListBox>(window, "FileList");
+        list.SelectedItems!.Add(window.Rows[0]);
+        list.SelectedItems!.Add(window.Rows[1]);
+        TestUi.Settle();
+        Control images = TestUi.Find<TreeView>(window, "FolderTree").ContainerFromIndex(0)!;
+        TestUi.MouseDown(list.ContainerFromIndex(0)!);
+        TestUi.MouseUp(images);
+        await TestUi.WaitUntilAsync(() => list.SelectedItems.Count == 2 && f.Fake.WasCalled("FileBrowser.MoveAsync"), what: "both files");
+    }
+
+    [AvaloniaFact]
     public async Task Not_connected_is_a_message()
     {
         using var f = new Fixture();

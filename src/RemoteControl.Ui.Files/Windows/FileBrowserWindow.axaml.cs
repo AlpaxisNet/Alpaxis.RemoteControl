@@ -54,6 +54,9 @@ internal sealed partial class FileBrowserWindow : RcWindow, IFileDropTarget
     private Point? _dragStart;
     private IReadOnlyList<string> _dragPaths = Array.Empty<string>();
     private bool _dragging;
+    private bool _draggingOut;
+    private object[]? _pressSelection;
+    private IReadOnlyList<IStorageItem>? _staged;
 
     /// <summary>For the designer.</summary>
     public FileBrowserWindow() : this(null)
@@ -102,10 +105,14 @@ internal sealed partial class FileBrowserWindow : RcWindow, IFileDropTarget
         ModernView.PointerExited += UiSafe.Handler<PointerEventArgs>((_, _) => HidePreview(), "FileBrowser.Hover");
         Track(ListSearch.Attach(FileList, item => (item as FileRow)?.Name));
         Track(ListSearch.Attach(ModernView, item => (item as ModernItem)?.Name));
+        Track(ListSearch.Attach(FolderTree, item => (item as FolderNode)?.Label));
+        ColumnResize.Attach(this, this.FindControl<Grid>("FileHeader")!, "File", 0, 290, 60, 70, 145);
+        DragGhost.PlacementTarget = this;
 
         AddHandler(PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerMovedEvent, OnPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerMovedEvent, (_, e) => TrackDrag(e), RoutingStrategies.Tunnel, handledEventsToo: true);
         Track(FileDrop.Enable(this, this));
 
         if (context is null) return;
@@ -1152,6 +1159,8 @@ internal sealed partial class FileBrowserWindow : RcWindow, IFileDropTarget
         object? item = (e.Source as StyledElement)?.DataContext;
         if (item is not (FileRow { IsDirectory: false } or ModernItem { IsFolder: false })) return;
         _dragStart = e.GetPosition(this);
+        ListBox box = _modern ? ModernView : FileList;
+        _pressSelection = e.KeyModifiers == KeyModifiers.None && box.SelectedItems is { } selected && selected.Contains(item) ? selected.Cast<object>().ToArray() : null;
     }
 
     private void OnPointerMoved(object? sender, PointerEventArgs e)
@@ -1159,18 +1168,76 @@ internal sealed partial class FileBrowserWindow : RcWindow, IFileDropTarget
         if (_dragStart is not { } start || _dragging) return;
         Point now = e.GetPosition(this);
         if (Math.Abs(now.X - start.X) < 8 && Math.Abs(now.Y - start.Y) < 8) return;
+        if (_pressSelection is not null && (_modern ? ModernView : FileList).SelectedItems is { } items)
+            foreach (object item in _pressSelection)
+                if (!items.Contains(item)) items.Add(item);
         _dragPaths = SelectedPaths();
         _dragging = _dragPaths.Count > 0;
-        if (_dragging) Cursor = DragCursor;
+        if (!_dragging) return;
+        Cursor = DragCursor;
+        DragGhostText.Text = RemotePaths.NameOf(_dragPaths[0]) + (_dragPaths.Count > 1 ? $" +{_dragPaths.Count - 1} more" : string.Empty);
+        _staged = null;
+        if ((OperatingSystem.IsWindows() || FileDrop.DragOut is not null) && _context is not null) UiSafe.Fire(() => StageDragAsync(_dragPaths), "FileBrowser.DragStage");
+    }
+
+    private void TrackDrag(PointerEventArgs e)
+    {
+        if (!_dragging) return;
+        Point now = e.GetPosition(this);
+        DragGhost.HorizontalOffset = now.X + 14;
+        DragGhost.VerticalOffset = now.Y + 14;
+        DragGhost.IsOpen = true;
+        if (_staged is { Count: > 0 } files && !new Rect(Bounds.Size).Contains(now)) UiSafe.Fire(() => DragOutAsync(e, files), "FileBrowser.DragOut");
+    }
+
+    private async Task StageDragAsync(IReadOnlyList<string> paths)
+    {
+        string root = Path.Combine(_context!.App.Paths.DownloadDirectory(_context.App.Options.Current), ".drag", Guid.NewGuid().ToString("N"));
+        var files = new List<IStorageItem>();
+        foreach (string path in paths)
+        {
+            byte[]? content = await FetchAsync(path).ConfigureAwait(true);
+            if (!ReferenceEquals(paths, _dragPaths) || !_dragging || IsClosed) return;
+            if (content is null || !LocalCopies.TryTarget(root, _context.ServerName, path, out string target, out _)) continue;
+            LocalWrite written = await LocalCopies.WriteAsync(target, content, ModifiedOf(path)).ConfigureAwait(true);
+            if (written.Path is not null && await StorageProvider.TryGetFileFromPathAsync(written.Path).ConfigureAwait(true) is { } file) files.Add(file);
+        }
+        if (ReferenceEquals(paths, _dragPaths) && _dragging) _staged = files;
+    }
+
+    private async Task DragOutAsync(PointerEventArgs trigger, IReadOnlyList<IStorageItem> files)
+    {
+        EndDrag();
+        _draggingOut = true;
+        try
+        {
+            if (FileDrop.DragOut is { } native)
+            {
+                trigger.Pointer.Capture(null);
+                await native(files.Select(file => file.TryGetLocalPath()).OfType<string>().ToArray()).ConfigureAwait(true);
+                return;
+            }
+            var data = new DataTransfer();
+            foreach (IStorageItem file in files) data.Add(DataTransferItem.CreateFile(file));
+            await DragDrop.DoDragDropAsync(trigger, data, DragDropEffects.Copy).ConfigureAwait(true);
+        }
+        finally { _draggingOut = false; }
+    }
+
+    private void EndDrag()
+    {
+        _dragging = false;
+        _dragStart = null;
+        _staged = null;
+        DragGhost.IsOpen = false;
+        Cursor = Cursor.Default;
     }
 
     private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
         bool dragging = _dragging;
-        _dragging = false;
-        _dragStart = null;
+        EndDrag();
         if (!dragging) return;
-        Cursor = Cursor.Default;
         string? folder = FolderAt(e.GetPosition(this));
         if (folder is null) return;
         IReadOnlyList<string> paths = _dragPaths;
@@ -1212,7 +1279,7 @@ internal sealed partial class FileBrowserWindow : RcWindow, IFileDropTarget
     /// <summary>Whether a drop at a point is taken, with the hint naming the folder (<see cref="IFileDropTarget"/>).</summary>
     bool IFileDropTarget.FileDragOver(Point point)
     {
-        if (_context is null || IsClosed || _context.IsEnded || !_context.Session.IsConnected || DropFolderAt(point) is not { } folder)
+        if (_draggingOut || _context is null || IsClosed || _context.IsEnded || !_context.Session.IsConnected || DropFolderAt(point) is not { } folder)
         {
             DropHint.IsVisible = false;
             return false;

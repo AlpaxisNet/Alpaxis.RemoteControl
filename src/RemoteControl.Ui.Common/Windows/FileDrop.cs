@@ -49,6 +49,9 @@ public static class FileDrop
     /// <summary>The platform's bridge (set by the program at start on X11), or null.</summary>
     public static IFileDropBridge? Bridge { get; set; }
 
+    /// <summary>The platform's way to drag local files to other programs (set at start on X11), or null.</summary>
+    public static Func<IReadOnlyList<string>, Task>? DragOut { get; set; }
+
     /// <summary>Makes a window take files dropped from the desktop until the result is disposed (give it to <see cref="RcWindow.Track{T}"/>).</summary>
     /// <param name="window">The window.</param>
     /// <param name="target">What takes the files.</param>

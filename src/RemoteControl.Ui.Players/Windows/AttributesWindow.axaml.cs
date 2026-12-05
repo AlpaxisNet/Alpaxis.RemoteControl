@@ -56,6 +56,7 @@ internal sealed partial class AttributesWindow : RcWindow
         WeaponsCheck.IsChecked = IsTrue("Weapons Enabled");
         SpinCheck.IsChecked = IsTrue("Spin Attack");
         LoadLists(editorText);
+        FillChestsButton.Click += On.Click(FillSelectedChests, "Attributes.FillChests");
         ApplyButton.Click += On.ClickAsync(ApplyAsync, "Attributes.Apply");
         CloseButton.Click += On.Click(Close, "Attributes.Close");
     }
@@ -119,6 +120,17 @@ internal sealed partial class AttributesWindow : RcWindow
         _owner.Backup("attributes", Account, text, modified: true);
         Close();
         return true;
+    }
+
+    private void FillSelectedChests()
+    {
+        var shown = ChestList.Items.OfType<string>().ToList();
+        foreach (int index in ChestList.Selection.SelectedIndexes.OrderDescending().ToArray())
+        {
+            _chests.RemoveAt(index);
+            shown.RemoveAt(index);
+        }
+        ChestList.ItemsSource = shown;
     }
 
     private static Dictionary<string, string> FieldValues(string text)

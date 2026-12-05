@@ -79,6 +79,8 @@ internal sealed partial class ServerListWindow : RcWindow
         Title = login.Profile.Name + " Servers";
         if (services is null) return;
 
+        Track(ListSearch.Attach(ServerListField, item => (item as ServerRow)?.Name));
+        ColumnResize.Attach(this, this.FindControl<Grid>("ServerHeader")!, "Server", 1, 164, 70);
         RefreshButton.Click += UiSafe.AsyncHandler<RoutedEventArgs>((_, _) => RefreshAsync(), "ServerList.Refresh");
         ConnectButton.Click += UiSafe.AsyncHandler<RoutedEventArgs>((_, _) => ConnectSelectedAsync(additional: false), "ServerList.Connect");
         DirectButton.Click += UiSafe.AsyncHandler<RoutedEventArgs>((_, _) => PromptDirectAsync(), "ServerList.Direct");
@@ -215,7 +217,12 @@ internal sealed partial class ServerListWindow : RcWindow
             ClosedAfterConnect = true;
             Close();
         }
-        else ShowStatus(result.Error is { Length: > 0 } error ? error : "Unable to connect to " + server.DisplayName + ".", error: true);
+        else
+        {
+            ShowStatus(string.Empty);
+            string reason = result.Error is { Length: > 0 } error ? error : "Unable to connect to " + server.DisplayName + ".";
+            UiSafe.Fire(() => Dialogs.ShowErrorAsync("Connection Error", reason, this), "ServerList.ConnectFailed");
+        }
         return result;
     }
 

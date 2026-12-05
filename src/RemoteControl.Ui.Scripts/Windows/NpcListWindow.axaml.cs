@@ -67,6 +67,7 @@ internal sealed partial class NpcListWindow : RcWindow
         _notConnected = this.FindControl<TextBlock>("NotConnectedText")!;
         _list.ItemsSource = Rows;
         Track(ListSearch.Attach(_list, item => (item as NpcRow)?.Name));
+        ColumnResize.Attach(this, this.FindControl<Grid>("Header")!, "Npc", 0, 60, 180, 120, 120);
         _list.DoubleTapped += UiSafe.Handler<TappedEventArgs>((_, _) => EditScript(), "npc double-click");
         this.FindControl<Button>("RefreshButton")!.Click += UiSafe.Handler<RoutedEventArgs>((_, _) => Refresh(), "npc refresh");
         this.FindControl<Button>("AddButton")!.Click += UiSafe.AsyncHandler<RoutedEventArgs>((_, _) => AddAsync(), "npc add");

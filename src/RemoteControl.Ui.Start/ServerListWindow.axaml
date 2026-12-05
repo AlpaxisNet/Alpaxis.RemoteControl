@@ -40,19 +40,19 @@
       <Grid ColumnDefinitions="260,5,*">
         <Border BorderThickness="1" BorderBrush="{DynamicResource RcBorderBrush}">
           <DockPanel>
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="24,*,70" Background="{DynamicResource RcSurfaceBrush}">
-              <Button x:Name="SortByNameButton" Grid.Column="1" Classes="column" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Server" />
-              <Button x:Name="SortByPlayersButton" Grid.Column="2" Classes="column" HorizontalAlignment="Stretch" HorizontalContentAlignment="Right" Content="Players" />
+            <Grid x:Name="ServerHeader" DockPanel.Dock="Top" ColumnDefinitions="24,Auto,Auto" Background="{DynamicResource RcSurfaceBrush}">
+              <Button x:Name="SortByNameButton" Grid.Column="1" Classes="column" Width="{DynamicResource Server0}" HorizontalContentAlignment="Left" Content="Server" />
+              <Button x:Name="SortByPlayersButton" Grid.Column="2" Classes="column" Width="{DynamicResource Server1}" HorizontalContentAlignment="Right" Content="Players" />
             </Grid>
             <Panel>
               <ListBox x:Name="ServerListField" Background="Transparent">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="local:ServerRow">
-                    <Grid ColumnDefinitions="24,*,62" Background="Transparent">
-                      <Image Source="{Binding Icon}" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="2" Text="{Binding PlayersText}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    </Grid>
+                    <StackPanel Orientation="Horizontal" Background="Transparent">
+                      <Panel Width="24"><Image Source="{Binding Icon}" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center" /></Panel>
+                      <Border Width="{DynamicResource Server0}"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" /></Border>
+                      <Border Width="{DynamicResource Server1}"><TextBlock Text="{Binding PlayersText}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" /></Border>
+                    </StackPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>

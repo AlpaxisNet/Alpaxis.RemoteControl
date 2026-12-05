@@ -116,7 +116,7 @@ public sealed class FrameTests
         var client = new GameClientCodec(0x56);
         client.Seal(client.Prepare(Frames.Packet(6, "v"u8), plain: true));
         var random = new Random(5);
-        byte[] noise = new byte[100_000];
+        byte[] noise = new byte[Frames.MaxFrameBody + 100_000];
         random.NextBytes(noise);
         Assert.Throws<PacketTooLongException>(() => client.Prepare(Frames.Packet(79, noise), plain: false));
 
