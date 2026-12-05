@@ -32,7 +32,10 @@
       </TabItem>
       <TabItem Header="Chests" FontSize="12" Padding="5,2">
         <DockPanel Margin="5">
-          <TextBlock DockPanel.Dock="Top" Text="Open chests:" Margin="5,0,0,3" />
+          <DockPanel DockPanel.Dock="Top" Margin="5,0,0,3">
+            <Button x:Name="FillChestsButton" DockPanel.Dock="Right" Content="'Fill' selected chests" />
+            <TextBlock Text="Open chests:" VerticalAlignment="Center" />
+          </DockPanel>
           <ListBox x:Name="ChestList" SelectionMode="Multiple" />
         </DockPanel>
       </TabItem>
