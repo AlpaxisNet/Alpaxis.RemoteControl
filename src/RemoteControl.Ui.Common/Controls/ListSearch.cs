@@ -160,8 +160,10 @@ public sealed class ListSearch : IDisposable
         var texts = items.Select(item => item is null ? null : _textOf(item)).ToList();
         int index = Find(texts, _list.SelectedIndex, step, Query);
         if (index < 0) return false;
+        bool focused = _list.IsKeyboardFocusWithin;
         _list.SelectedIndex = index;
         if (_list is ListBox listBox && items[index] is { } item) listBox.ScrollIntoView(item);
+        if (focused && !_list.IsKeyboardFocusWithin) { _list.UpdateLayout(); (_list.ContainerFromIndex(index) ?? _list).Focus(); }
         return true;
     }
 
@@ -186,8 +188,10 @@ public sealed class ListSearch : IDisposable
         var texts = visible.Select(entry => _textOf(entry.Item is TreeViewItem own && ReferenceEquals(own, entry.Container) ? (own.Header ?? own) : entry.Item)).ToList();
         int found = Find(texts, start, step, Query);
         if (found < 0) return false;
+        bool focused = tree.IsKeyboardFocusWithin;
         tree.SelectedItem = visible[found].Item;
         visible[found].Container.BringIntoView();
+        if (focused && !tree.IsKeyboardFocusWithin) { tree.UpdateLayout(); (tree.ContainerFromItem(visible[found].Item) ?? tree).Focus(); }
         return true;
     }
 

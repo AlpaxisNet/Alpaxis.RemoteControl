@@ -107,6 +107,23 @@ public sealed class ListSearchTests
     }
 
     [AvaloniaFact]
+    public void The_list_keeps_the_focus_when_the_match_scrolls_it_away()
+    {
+        using var env = new TestEnvironment();
+        var list = new ListBox { ItemsSource = Enumerable.Range(0, 100).Select(index => "-Script" + index.ToString("000")).ToArray() };
+        var window = env.Show(new RcWindow(env.Services) { Content = list }, 200, 200);
+        using ListSearch search = ListSearch.Attach(list);
+        list.ScrollIntoView(99);
+        list.UpdateLayout();
+        list.ContainerFromIndex(99)!.Focus();
+        TestUi.TypeText(window, "-");
+        Assert.Equal(0, list.SelectedIndex);
+        Assert.NotNull(window.FocusManager!.GetFocusedElement());
+        TestUi.TypeText(window, "S");
+        Assert.Equal("-S", search.Query);
+    }
+
+    [AvaloniaFact]
     public void Typing_in_a_tree_selects_a_visible_match()
     {
         using var env = new TestEnvironment();
