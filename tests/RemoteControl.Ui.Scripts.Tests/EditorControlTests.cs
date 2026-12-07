@@ -396,7 +396,7 @@ public sealed class EditorControlTests
             using (env)
             {
                 editor.SetContent("//#CLIENTSIDE\nfunction onCreated() {\n  // comment\n  this.value = 3.5;\n  if (this.value > 2) {\n    echo(\"hello \" @ player.account);\n  }\n}\n");
-                editor.ChangedLines = new ChangedLines(3, 4);
+                editor.ChangedLines = ChangedLines.Of(3);
                 editor.ShowFind(true);
                 editor.FindBox.Text = "value";
                 editor.FindNext();

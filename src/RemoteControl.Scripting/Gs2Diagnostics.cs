@@ -295,10 +295,6 @@ public static class Gs2Diagnostics
                         : signature.Minimum + "-" + signature.Maximum;
                     sink.Add(DiagnosticSeverity.Warning, call.Start, call.Start + call.Name.Length, call.Name + "() expects " + expected + " argument(s), got " + call.Arguments);
                 }
-                if (!call.Constructor && reportUnknownFunctions && !hasSignature && !KnownCalls.Contains(name) && !declarations.Contains(name) && !KnownEvents.Contains(name))
-                {
-                    sink.Add(DiagnosticSeverity.Warning, call.Start, call.Start + call.Name.Length, "Unknown function '" + call.Name + "'");
-                }
             }
 
             foreach (Identifier identifier in identifiers)
