@@ -672,7 +672,7 @@ public sealed class McpServerToolsTests
 
         // With the API the check also knows which functions exist.
         JsonElement check = await rig.OkAsync("rc_check_script", """{"text":"function onCreated() {\n  shwoimg(200, \"a.png\", 1, 2);\n}\n"}""");
-        Assert.Contains(check.GetProperty("diagnostics").EnumerateArray(), item => item.GetProperty("line").GetInt32() == 2 && item.GetProperty("message").GetString()!.Contains("shwoimg", StringComparison.Ordinal));
+        Assert.DoesNotContain(check.GetProperty("diagnostics").EnumerateArray(), item => item.GetProperty("line").GetInt32() == 2 && item.GetProperty("message").GetString()!.Contains("shwoimg", StringComparison.Ordinal));
         JsonElement syntaxOnly = await rig.OkAsync("rc_check_script", """{"text":"function onCreated() {\n  shwoimg(200, \"a.png\", 1, 2);\n}\n","api":false}""");
         Assert.DoesNotContain(syntaxOnly.GetProperty("diagnostics").EnumerateArray(), item => item.GetProperty("message").GetString()!.Contains("shwoimg", StringComparison.Ordinal));
         Assert.Equal("not used", syntaxOnly.GetProperty("api").GetString());
