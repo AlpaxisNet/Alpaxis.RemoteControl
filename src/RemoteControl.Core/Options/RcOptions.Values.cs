@@ -139,6 +139,9 @@ public sealed partial record RcOptions
     /// <summary>Highlight matching brackets. Key <c>showbrackets</c>.</summary>
     public bool ShowBrackets { get; init; } = true;
 
+    /// <summary>Tint the lines of a script that differ from the server's text. Key <c>highlightchanges</c>.</summary>
+    public bool HighlightChanges { get; init; } = true;
+
     /// <summary>Show line numbers in the script editor. Key <c>showlinenumbers</c>.</summary>
     public bool ShowLineNumbers { get; init; } = true;
 
@@ -383,6 +386,7 @@ public sealed partial record RcOptions
         fields.Add(OptionField.Flag("syntaxhighlighting", o => o.SyntaxHighlighting, (o, v) => o with { SyntaxHighlighting = v }));
         fields.Add(OptionField.Flag("autoindenting", o => o.AutoIndenting, (o, v) => o with { AutoIndenting = v }));
         fields.Add(OptionField.Flag("smarthomeend", o => o.SmartHomeEnd, (o, v) => o with { SmartHomeEnd = v }));
+        fields.Add(OptionField.Flag("highlightchanges", o => o.HighlightChanges, (o, v) => o with { HighlightChanges = v }));
         fields.Add(OptionField.Flag("showbrackets", o => o.ShowBrackets, (o, v) => o with { ShowBrackets = v }));
         fields.Add(OptionField.Flag("showlinenumbers", o => o.ShowLineNumbers, (o, v) => o with { ShowLineNumbers = v }));
         fields.Add(OptionField.Flag("minimap", o => o.Minimap, (o, v) => o with { Minimap = v }));

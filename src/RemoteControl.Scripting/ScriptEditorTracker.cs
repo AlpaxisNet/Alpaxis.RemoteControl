@@ -1,17 +1,27 @@
 namespace RemoteControl.Scripting;
 
-/// <summary>The lines that differ from the uploaded text, for the changed-line tint (C++ <c>updateChangedLines</c>).</summary>
-/// <param name="FirstLine">First changed line of the current text (0-based).</param>
-/// <param name="EndLine">Line after the last changed one; equal to the line count when the range runs to the end.</param>
-public readonly record struct ChangedLines(int FirstLine, int EndLine)
+/// <summary>The lines of the editor text that are not in the text the server last confirmed (counted from 0).</summary>
+public sealed class ChangedLines
 {
+    private const long LargestComparison = 16_000_000;
+
+    private ChangedLines(IReadOnlySet<int> lines) => Lines = lines;
+
+    /// <summary>The changed lines.</summary>
+    public IReadOnlySet<int> Lines { get; }
+
+    /// <summary>Marks some lines (tests).</summary>
+    /// <param name="lines">The lines.</param>
+    /// <returns>The marks.</returns>
+    public static ChangedLines Of(params int[] lines) => new(new SortedSet<int>(lines));
+
     /// <summary>
-    /// Compares two texts by lines (common prefix and suffix) and returns the middle range of the current text, at least one
-    /// line; null when the texts have the same lines.
+    /// Compares two texts by lines and returns the lines of the current text outside their longest common sequence, so that moved text
+    /// marks only what moved; a pure removal marks the line where it was. Null when the texts have the same lines.
     /// </summary>
     /// <param name="original">The text last confirmed by the server.</param>
     /// <param name="current">The editor text.</param>
-    /// <returns>The range or null.</returns>
+    /// <returns>The lines or null.</returns>
     public static ChangedLines? Compute(string? original, string? current)
     {
         string[] before = SplitLines(original ?? string.Empty);
@@ -22,9 +32,25 @@ public readonly record struct ChangedLines(int FirstLine, int EndLine)
         int afterLast = after.Length;
         while (beforeLast > first && afterLast > first && before[beforeLast - 1] == after[afterLast - 1]) { --beforeLast; --afterLast; }
         if (first == beforeLast && first == afterLast) return null;
-        int start = Math.Min(first, after.Length - 1);
-        int end = Math.Max(start + 1, afterLast);
-        return new ChangedLines(start, Math.Min(end, after.Length));
+        int rows = beforeLast - first, columns = afterLast - first;
+        var changed = new SortedSet<int>(Enumerable.Range(first, columns));
+        int removedAt = first;
+        if ((long)rows * columns <= LargestComparison)
+        {
+            var common = new int[rows + 1, columns + 1];
+            for (int row = rows - 1; row >= 0; --row)
+                for (int column = columns - 1; column >= 0; --column)
+                    common[row, column] = before[first + row] == after[first + column] ? common[row + 1, column + 1] + 1 : Math.Max(common[row + 1, column], common[row, column + 1]);
+            for (int row = 0, column = 0; row < rows && column < columns;)
+            {
+                if (before[first + row] == after[first + column]) { changed.Remove(first + column); ++row; ++column; }
+                else if (common[row + 1, column] >= common[row, column + 1]) { removedAt = first + column; ++row; }
+                else ++column;
+            }
+            if (changed.Count == 0 && columns > 0 && removedAt == first) removedAt = first + columns;
+        }
+        if (changed.Count == 0) changed.Add(Math.Min(removedAt, after.Length - 1));
+        return new ChangedLines(changed);
     }
 
     /// <summary>Splits at '\n' ("\r\n" and '\r' count as one break too); a text ending in a break has an empty last line.</summary>

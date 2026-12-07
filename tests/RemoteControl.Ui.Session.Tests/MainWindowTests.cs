@@ -415,6 +415,33 @@ public sealed class MainWindowTests
     }
 
     [AvaloniaFact]
+    public void Channel_tabs_close_when_the_server_changes()
+    {
+        using TestSession test = NewSession();
+        MainWindow window = ShowMain(test);
+        test.Fake.RaiseIrcMessage("#graal", "<bob> hey");
+        test.Context.Replace(new FakeRcSession("tester"), test.Context.Login);
+        Assert.NotNull(window.TabNamed("#graal"));
+        var other = new FakeRcSession("tester");
+        test.Context.Replace(other, test.Context.Login with { Server = test.Context.Login.Server with { Name = "Another" } });
+        Assert.Null(window.TabNamed("#graal"));
+        Assert.Empty(window.Controller.JoinedIrcChannels);
+        Assert.Empty(other.CallsTo("IrcJoinAsync"));
+        Assert.Empty(other.CallsTo("IrcPartAsync"));
+    }
+
+    [AvaloniaFact]
+    public void Found_file_answers_are_read_as_find_results()
+    {
+        var parser = new FindResultsParser();
+        parser.Begin(string.Empty);
+        Assert.True(parser.TryParse("Server: File found (online*): world/onlinestartlocal.nw [level]", out FindResultLine? line, out _));
+        Assert.Equal(("world/onlinestartlocal.nw", "world/", " [level]"), (line!.File, line.Folder, line.Rest));
+        Assert.True(parser.TryParse("Server: No files found matching: x*", out line, out _));
+        Assert.False(line!.HasLink);
+    }
+
+    [AvaloniaFact]
     public void Irc_lines_get_a_tab_that_sends_and_closes()
     {
         using TestSession test = NewSession();

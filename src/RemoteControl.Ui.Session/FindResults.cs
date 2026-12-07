@@ -62,6 +62,7 @@ internal sealed class FindResultsParser
             return true;
         }
         if (!Active) return false;
+        if (TryParseFound(message, out line)) return true;
         int close = message.IndexOf("] ", StringComparison.Ordinal);
         int contentStart = message.StartsWith('[') && close >= 0 ? close + 2 : 0;
         int separator = message.IndexOf(':', contentStart);
@@ -80,6 +81,25 @@ internal sealed class FindResultsParser
         int slash = path.LastIndexOf('/');
         string folder = slash < 0 ? Base : path[..(slash + 1)];
         line = new FindResultLine(message[..contentStart], file, message[separator..], folder);
+        return true;
+    }
+
+    /// <summary>The other form of an answer: <c>Server: File found (&lt;pattern&gt;): &lt;path&gt; [&lt;kind&gt;]</c>, or that none was.</summary>
+    private static bool TryParseFound(string message, out FindResultLine? line)
+    {
+        line = null;
+        if (message.StartsWith("Server: No files found matching:", StringComparison.Ordinal))
+        {
+            line = new FindResultLine(message, string.Empty, string.Empty, string.Empty);
+            return true;
+        }
+        int marker = message.StartsWith("Server: File found (", StringComparison.Ordinal) ? message.IndexOf("): ", StringComparison.Ordinal) : -1;
+        if (marker < 0) return false;
+        int start = marker + 3;
+        int kind = message.LastIndexOf(" [", StringComparison.Ordinal);
+        string path = kind > start ? message[start..kind] : message[start..];
+        int slash = path.LastIndexOf('/');
+        line = new FindResultLine(message[..start], path, message[(start + path.Length)..], slash < 0 ? string.Empty : path[..(slash + 1)]);
         return true;
     }
 }

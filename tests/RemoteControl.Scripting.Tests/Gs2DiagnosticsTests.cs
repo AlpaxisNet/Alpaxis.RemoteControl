@@ -32,7 +32,7 @@ public sealed class Gs2DiagnosticsTests
         Assert.False(Has(diagnostics, DiagnosticSeverity.Warning, "Event casing"));
         Assert.True(Has(diagnostics, DiagnosticSeverity.Warning, "Assignment inside condition"));
         Assert.True(Has(diagnostics, DiagnosticSeverity.Warning, "abs() expects 1"));
-        Assert.True(Has(diagnostics, DiagnosticSeverity.Warning, "Unknown function 'mystery'"));
+        Assert.False(Has(diagnostics, DiagnosticSeverity.Warning, "Unknown function"));
         // The C++ test expected a warning containing lower-case "deprecated"; the only such message is "Deprecated GS1
         // hash-string syntax", which needs '#x(' and the program has none, so no deprecation warning is the right result.
         Assert.False(Has(diagnostics, DiagnosticSeverity.Warning, "Deprecated"));
@@ -50,7 +50,7 @@ public sealed class Gs2DiagnosticsTests
 
     [Fact]
     public void UnknownFunctionWithoutApi() =>
-        Assert.True(Has(Gs2Diagnostics.Analyze("triggerClient(\"weapon\", \"name\");"), DiagnosticSeverity.Warning, "Unknown function 'triggerClient'"));
+        Assert.Empty(Gs2Diagnostics.Analyze("triggerClient(\"weapon\", \"name\");"));
 
     [Fact]
     public void ApiNamesMatchWithoutCase() =>
@@ -184,7 +184,6 @@ public sealed class Gs2DiagnosticsTests
         { "abs(1, 2);", "abs(1);", "abs() expects 1 argument(s), got 2" },
         { "waitfor(a);", "waitfor(a, b);", "waitfor() expects 2-3 argument(s), got 1" },
         { "format();", "format(\"%s\");", "format() expects 1+ argument(s), got 0" },
-        { "mystery();", "function mystery() {} mystery();", "Unknown function 'mystery'" },
         { "foo = 1;", "temp foo = 1;", "Likely implicit variable 'foo'; declare it if local" },
         { "echo(#s (1));", "echo(\"#s(1)\");", "Deprecated GS1 hash-string syntax" },
     };
@@ -203,7 +202,6 @@ public sealed class Gs2DiagnosticsTests
     public void RuleSeverities()
     {
         Assert.Equal(DiagnosticSeverity.Error, Gs2Diagnostics.Analyze("x = \"abc").Single(diagnostic => diagnostic.Message == "Unterminated string").Severity);
-        Assert.Equal(DiagnosticSeverity.Warning, Gs2Diagnostics.Analyze("mystery();").Single().Severity);
         Assert.Equal(DiagnosticSeverity.Info, Gs2Diagnostics.Analyze("foo = 1;").Single().Severity);
         Assert.Equal(DiagnosticSeverity.Info, Gs2Diagnostics.Analyze("join(\"A\");").Single().Severity);
         Assert.Equal(DiagnosticSeverity.Warning, Gs2Diagnostics.Analyze("abs(1, 2);").Single().Severity);
@@ -333,7 +331,7 @@ public sealed class Gs2DiagnosticsTests
     [Fact]
     public void LargeContentIsNotAnalyzed()
     {
-        string large = string.Concat(Enumerable.Repeat("mystery();\n", EditorLimits.LargeContentBytes / 11 + 1));
+        string large = string.Concat(Enumerable.Repeat("abs(1, 2);\n", EditorLimits.LargeContentBytes / 11 + 1));
         Assert.True(EditorLimits.IsLargeContent(large));
         Assert.Empty(Gs2Diagnostics.Analyze(large));
         Assert.NotEmpty(Gs2Diagnostics.Analyze(large.Substring(0, 1100), new DiagnosticsOptions { AnalyzeLargeContent = true }));

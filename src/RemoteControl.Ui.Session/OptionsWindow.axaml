@@ -125,6 +125,7 @@
               <CheckBox Name="smarthomeend" Content="Smart Home/End" />
               <CheckBox Name="showbrackets" Content="Show brackets" />
               <CheckBox Name="showlinenumbers" Content="Show line numbers" />
+              <CheckBox Name="highlightchanges" Content="Highlight changed lines" />
               <CheckBox Name="minimap" Content="Show minimap (WIP)" />
               <CheckBox Name="lsp" Content="LSP / autocomplete" />
               <CheckBox Name="scriptdiagnostics" Content="Script analysis" />

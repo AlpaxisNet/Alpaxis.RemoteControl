@@ -121,6 +121,7 @@ public sealed class ScriptEditorControl : UserControl
         _editor.Options.EnableEmailHyperlinks = false;
         _editor.Options.EnableRectangularSelection = true;
         _editor.Options.AllowScrollBelowDocument = false;
+        _editor.Padding = new Thickness(6, 2, 0, 6);
         var textView = _editor.TextArea.TextView;
         textView.BackgroundRenderers.Add(_changedRenderer);
         textView.BackgroundRenderers.Add(_bracketRenderer);
@@ -714,6 +715,8 @@ public sealed class ScriptEditorControl : UserControl
         _minimap.Background = _editor.Background;
         _minimap.LineBrush = new SolidColorBrush(EditorTheme.ToColor(theme.Foreground), 0.45);
         _editor.ShowLineNumbers = options.ShowLineNumbers;
+        _changedRenderer.Enabled = options.HighlightChanges;
+        _editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
         _editor.Options.IndentationSize = Math.Max(1, options.ScriptTabWidth);
         _editor.Options.ConvertTabsToSpaces = !options.ScriptUseTabs;
         _editor.TextArea.IndentationStrategy = options.AutoIndenting ? new DefaultIndentationStrategy() : null;

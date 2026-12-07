@@ -126,6 +126,9 @@ public static class OptionKeys
     /// <summary>The key of <see cref="RcOptions.ShowBrackets"/>.</summary>
     public const string ShowBrackets = "showbrackets";
 
+    /// <summary>The key of <see cref="RcOptions.HighlightChanges"/>.</summary>
+    public const string HighlightChanges = "highlightchanges";
+
     /// <summary>The key of <see cref="RcOptions.ShowLineNumbers"/>.</summary>
     public const string ShowLineNumbers = "showlinenumbers";
 

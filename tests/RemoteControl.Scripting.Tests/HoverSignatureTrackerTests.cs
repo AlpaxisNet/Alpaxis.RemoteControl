@@ -254,17 +254,18 @@ public sealed class ScriptEditorTrackerTests
     public void ChangedLineRanges()
     {
         Assert.Null(ChangedLines.Compute("a\nb", "a\nb"));
-        Assert.Equal(new ChangedLines(1, 2), ChangedLines.Compute("a\nb\nc", "a\nX\nc"));
-        Assert.Equal(new ChangedLines(1, 3), ChangedLines.Compute("a\nc", "a\nX\nY\nc"));
-        Assert.Equal(new ChangedLines(1, 2), ChangedLines.Compute("a\nb\nc", "a\nc"));
-        Assert.Equal(new ChangedLines(2, 3), ChangedLines.Compute("a\nb", "a\nb\nc"));
-        Assert.Equal(new ChangedLines(0, 1), ChangedLines.Compute("a", ""));
+        Assert.Equal([1], ChangedLines.Compute("a\nb\nc", "a\nX\nc")!.Lines);
+        Assert.Equal([1, 2], ChangedLines.Compute("a\nc", "a\nX\nY\nc")!.Lines);
+        Assert.Equal([1], ChangedLines.Compute("a\nb\nc", "a\nc")!.Lines);
+        Assert.Equal([2], ChangedLines.Compute("a\nb", "a\nb\nc")!.Lines);
+        Assert.Equal([0], ChangedLines.Compute("a", "")!.Lines);
         Assert.Null(ChangedLines.Compute("a\r\nb", "a\nb"));
+        Assert.Equal([0], ChangedLines.Compute("a\nb\nc\nd", "d\na\nb\nc")!.Lines);
         var tracker = new ScriptEditorTracker();
         TrackedEditor editor = tracker.Track("x", "a\nb", new object());
         Assert.Null(editor.ChangedLines);
         editor.UpdateText("a\nc");
-        Assert.Equal(new ChangedLines(1, 2), editor.ChangedLines);
+        Assert.Equal([1], editor.ChangedLines!.Lines);
     }
 
     [Fact]

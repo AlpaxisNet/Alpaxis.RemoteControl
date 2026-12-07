@@ -36,6 +36,7 @@ internal sealed partial class MainWindow : RcWindow, ISessionChat, IMainWindowIn
     private readonly SessionContext _context;
     private readonly SessionController _controller;
     private ISyncStatus? _sync;
+    private string? _tabServer;
     private IPrivateMessages? _privateMessages;
 
     /// <summary>For the XAML previewer only.</summary>
@@ -61,6 +62,7 @@ internal sealed partial class MainWindow : RcWindow, ISessionChat, IMainWindowIn
         _controller.StateChanged += (_, _) => RefreshState();
         _controller.AskReconnect = AskReconnectAsync;
 
+        _tabServer = context.ServerName;
         InitializeChat();
         InitializeEntry();
         InitializeMenu();
@@ -139,6 +141,11 @@ internal sealed partial class MainWindow : RcWindow, ISessionChat, IMainWindowIn
 
     private void OnSessionReplaced()
     {
+        if (!string.Equals(_tabServer, _context.ServerName, StringComparison.Ordinal))
+        {
+            _tabServer = _context.ServerName;
+            foreach (ChatTab tab in _tabs.Where(tab => tab.Kind == ChatTabKind.Channel).ToArray()) CloseTab(tab, part: false);
+        }
         UpdateServerLabel();
         RefreshState();
         RefreshTitle();

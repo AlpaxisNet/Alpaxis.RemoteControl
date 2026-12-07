@@ -67,17 +67,20 @@ internal sealed class ChangedLinesRenderer : IBackgroundRenderer
     /// <summary>The changed lines, or null.</summary>
     public ChangedLines? Lines { get; set; }
 
+    /// <summary>Whether the tint is shown (the option <c>highlightchanges</c>).</summary>
+    public bool Enabled { get; set; } = true;
+
     /// <inheritdoc />
     public KnownLayer Layer => KnownLayer.Background;
 
     /// <inheritdoc />
     public void Draw(TextView textView, DrawingContext drawingContext)
     {
-        if (Lines is not { } lines || !textView.VisualLinesValid) return;
+        if (!Enabled || Lines is not { } lines || !textView.VisualLinesValid) return;
         foreach (VisualLine line in textView.VisualLines)
         {
             int number = line.FirstDocumentLine.LineNumber - 1;
-            if (number < lines.FirstLine || number >= lines.EndLine) continue;
+            if (!lines.Lines.Contains(number)) continue;
             double top = line.VisualTop - textView.VerticalOffset;
             drawingContext.FillRectangle(Tint, new Rect(0, top, textView.Bounds.Width, line.Height));
         }

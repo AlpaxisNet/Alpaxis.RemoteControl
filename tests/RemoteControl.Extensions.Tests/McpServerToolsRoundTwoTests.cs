@@ -189,11 +189,11 @@ public sealed class McpServerToolsRoundTwoTests
         rig.Answer(nameof(IRcSession.SendRcChatAsync), call =>
         {
             if (!call.Argument<string>(0).StartsWith("/scriptscan", StringComparison.Ordinal)) return;
-            foreach (int delay in new[] { 400, 1300, 2200 })
+            foreach (int delay in new[] { 200, 700, 1200 })
                 _ = Task.Delay(delay).ContinueWith(_ => rig.Ui.Post(() => rig.Fake.RaiseRcChat("line " + delay)));
         });
         JsonElement scan = await rig.OkAsync("rc_search_scripts", """{"query":"x","serverSide":true,"collectMilliseconds":1000,"regex":false,"caseSensitive":false,"contextLines":0,"refresh":true,"names":""}""");
-        Assert.Equal(new[] { "line 400", "line 1300", "line 2200" }, scan.GetProperty("output").EnumerateArray().Select(item => item.GetString()));
+        Assert.Equal(new[] { "line 200", "line 700", "line 1200" }, scan.GetProperty("output").EnumerateArray().Select(item => item.GetString()));
         Assert.True(scan.GetProperty("complete").GetBoolean());
     }
 
