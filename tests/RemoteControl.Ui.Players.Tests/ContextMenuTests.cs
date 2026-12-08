@@ -85,7 +85,7 @@ public sealed class ContextMenuTests
     [AvaloniaFact]
     public void Edit_access_uses_the_legacy_request_when_the_option_is_off()
     {
-        (Fixture fixture, _, List<Control> menu) = Open(f => f.Test.Environment.SetOptions(o => o with { UseNewBanType = false }));
+        (Fixture fixture, _, List<Control> menu) = Open(f => f.Fake.UseNewBanProtocol = false);
         using (fixture)
         {
             Fixture.Click(Fixture.Item(menu, "Edit Access"));

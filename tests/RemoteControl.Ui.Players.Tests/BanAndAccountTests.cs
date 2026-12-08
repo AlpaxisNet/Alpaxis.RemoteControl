@@ -51,7 +51,8 @@ public sealed class BanAndAccountTests
     [AvaloniaFact]
     public async Task The_legacy_ban_type_shows_only_the_local_ban()
     {
-        using var fixture = new Fixture(options: o => o with { UseNewBanType = false });
+        using var fixture = new Fixture();
+        fixture.Fake.UseNewBanProtocol = false;
         fixture.Fake.RaiseBanData("Graal7", string.Empty, BanText.FormatLegacyDetails(true, "old reason"));
         BanWindow window = fixture.Latest<BanWindow>();
         Assert.False(window.UseNewBanType);
