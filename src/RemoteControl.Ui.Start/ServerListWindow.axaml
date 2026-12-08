@@ -51,7 +51,7 @@
                     <StackPanel Orientation="Horizontal" Background="Transparent">
                       <Panel Width="24"><Image Source="{Binding Icon}" Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center" /></Panel>
                       <Border Width="{DynamicResource Server0}"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" /></Border>
-                      <Border Width="{DynamicResource Server1}"><TextBlock Text="{Binding PlayersText}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" /></Border>
+                      <Border Width="{DynamicResource Server1}"><TextBlock Text="{Binding PlayersText}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,28,0" /></Border>
                     </StackPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>

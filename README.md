@@ -49,7 +49,7 @@ what changed is underneath:
 unpack it anywhere and start `RemoteControl` (`RemoteControl.exe`):
 
 ```bash
-tar -xzf RemoteControl-1.3.5-linux-x64.tar.gz && cd RemoteControl-1.3.5-linux-x64 && ./RemoteControl
+tar -xzf RemoteControl-1.3.6-linux-x64.tar.gz && cd RemoteControl-1.3.6-linux-x64 && ./RemoteControl
 ```
 
 The package is one program file that unpacks its libraries, pictures, sounds, fonts, language files and default options into a
