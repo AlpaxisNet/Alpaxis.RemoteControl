@@ -592,7 +592,7 @@ internal sealed class SessionController : IDisposable
         if (!session.IsConnected) return;
         if (e.Contains(OptionKeys.NoMassMessages, OptionKeys.NoMassIfClientOn)) Send(session, () => SendMassPmAcceptance(session), "mass PM acceptance");
         if (e.Contains(OptionKeys.GlobalPms, OptionKeys.BuddyTracking, OptionKeys.ShowBuddies)) Send(session, () => SendServerListOptions(session), "list-server options");
-        if (e.Contains(OptionKeys.UseNewBanType)) session.UseNewBanProtocol = options.UseNewBanType;
+        if (e.Contains(OptionKeys.UseNewBanType)) session.UseNewBanProtocol = true;
         if (e.Contains(OptionKeys.AutoReconnectNc) && !options.AutoReconnectNc && _ncRetrying)
         {
             _ncRetrying = false;

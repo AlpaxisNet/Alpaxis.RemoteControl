@@ -509,8 +509,8 @@ internal sealed partial class PlayersSession : IPrivateMessages
 
     private void RaisePendingChanged() => UiSafe.Run(() => PendingChanged?.Invoke(this, EventArgs.Empty), "PlayersSession.PendingChanged");
 
-    /// <summary>Whether ban requests and the Edit Access window use the new ban type: the option <c>usenewbantype</c> and the session's protocol.</summary>
-    public bool UseNewBanType => Options.UseNewBanType && Context.Session.UseNewBanProtocol;
+    /// <summary>Whether ban requests and the Edit Access window use the new ban type: the session's protocol (the option <c>usenewbantype</c> is hidden and not read).</summary>
+    public bool UseNewBanType => Context.Session.UseNewBanProtocol;
 
     /// <summary>Shows an edit dialog as one of the session's windows (any number at once, none modal).</summary>
     /// <param name="window">The dialog.</param>
