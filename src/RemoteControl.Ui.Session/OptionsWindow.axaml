@@ -69,7 +69,7 @@
               <CheckBox Name="extensionsenabled" Content="Extensions" />
               <CheckBox Name="syncenabled" Content="Sync &amp; Git Backups" />
               <CheckBox Name="levellistenabled" Content="Level List (Legacy)" />
-              <CheckBox Name="usenewbantype" Content="Use new ban type" />
+              <CheckBox Name="usenewbantype" Content="Use new ban type" IsVisible="False" />
               <CheckBox Name="autoreconnectnc" Content="Auto reconnect NC" />
             </UniformGrid>
             <Grid Classes="form" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" Margin="0,6,0,0">
