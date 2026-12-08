@@ -15,7 +15,7 @@ namespace RemoteControl.Ui.Common;
 /// Type-to-search for lists and trees (<c>TTreeSearch.h</c>: GTK's interactive search with a case-insensitive "contains" match).
 /// Typing while a <see cref="ListBox"/>, <see cref="TreeView"/> or other <see cref="SelectingItemsControl"/> has
 /// the focus shows a search box and selects the first item whose text contains what was typed (case ignored). Up and Down step through
-/// the matches, Ctrl+F opens the box, and Escape, Enter or <see cref="ResetDelay"/> without typing closes it. Text typed into a text box inside an item is left alone. For a tree, the expanded (visible) items are searched.
+/// the matches, Ctrl+F opens the box, and Escape, Enter, a click, leaving the list or the window, or <see cref="ResetDelay"/> without typing closes it. Text typed into a text box inside an item is left alone. For a tree, the expanded (visible) items are searched.
 /// </summary>
 /// <example>
 /// <code>
@@ -32,6 +32,7 @@ public sealed class ListSearch : IDisposable
     private readonly DispatcherTimer _reset;
     private readonly Popup _popup;
     private readonly TextBlock _box;
+    private Window? _window;
     private bool _disposed;
 
     private ListSearch(Control control, Func<object, string?>? textOf)
@@ -50,6 +51,8 @@ public sealed class ListSearch : IDisposable
         ((ISetLogicalParent)_popup).SetParent(control);
         control.AddHandler(InputElement.TextInputEvent, OnTextInput, RoutingStrategies.Bubble);
         control.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        control.AddHandler(InputElement.PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        control.LostFocus += OnLostFocus;
         control.DetachedFromVisualTree += OnDetached;
     }
 
@@ -65,6 +68,7 @@ public sealed class ListSearch : IDisposable
         if (_disposed) return;
         _box.Text = Query;
         if (TopLevel.GetTopLevel(_control) is not null) _popup.IsOpen = true;
+        if (_window is null && TopLevel.GetTopLevel(_control) is Window window) (_window = window).Deactivated += OnDeactivated;
         _reset.Stop();
         _reset.Start();
     }
@@ -75,6 +79,8 @@ public sealed class ListSearch : IDisposable
         _reset.Stop();
         Query = string.Empty;
         _popup.IsOpen = false;
+        if (_window is not null) _window.Deactivated -= OnDeactivated;
+        _window = null;
     }
 
     /// <summary>What was typed so far.</summary>
@@ -135,10 +141,18 @@ public sealed class ListSearch : IDisposable
         Close();
         _control.RemoveHandler(InputElement.TextInputEvent, OnTextInput);
         _control.RemoveHandler(InputElement.KeyDownEvent, OnKeyDown);
+        _control.RemoveHandler(InputElement.PointerPressedEvent, OnPointerPressed);
+        _control.LostFocus -= OnLostFocus;
         _control.DetachedFromVisualTree -= OnDetached;
     }
 
     private void OnDetached(object? sender, VisualTreeAttachmentEventArgs e) => Close();
+
+    private void OnDeactivated(object? sender, EventArgs e) => Close();
+
+    private void OnPointerPressed(object? sender, PointerPressedEventArgs e) => Close();
+
+    private void OnLostFocus(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() => { if (!_control.IsKeyboardFocusWithin) Close(); });
 
     private static int Find(IReadOnlyList<string?> texts, int current, int step, string query)
     {
