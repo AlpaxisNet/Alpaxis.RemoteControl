@@ -38,6 +38,7 @@ public static class RcPluginLoader
         public string Folder => folder;
         public string UserDirectory => userDirectory;
         public void AddMenuItem(string menu, string header, Func<IRcPluginContext, Avalonia.Controls.Window?> open) => registry.Add(new RcPluginMenuItem(menu, header, open));
+        public void AddHeaderButton(string toolTip, byte[]? icon, Func<IRcPluginContext, Avalonia.Controls.Window?> open) => registry.HeaderButtons.Add(new RcPluginHeaderButton(toolTip, icon, open));
         public void Log(string line) => log(name + ": " + line);
     }
 

@@ -116,6 +116,7 @@ internal sealed partial class MainWindow
             _buttons[index] = button;
             HeaderCanvas.Children.Add(button);
         }
+        AddPluginButtons();
         AddLabel(ServerLabel, 10, 90);
         AddLabel(PlayersLabel, 10, 110);
         AddLabel(NpcServerLabel, 0, 130);
@@ -167,6 +168,23 @@ internal sealed partial class MainWindow
         public string ServerName => context.ServerName;
         public Window? Owner => owner;
         public Window? OpenTool(string toolId, object? argument = null) => context.OpenTool(toolId, argument);
+    }
+
+    private void AddPluginButtons()
+    {
+        if (_context.Shell.GetService<RemoteControl.Plugins.RcPluginRegistry>() is not { } registry) return;
+        int slot = 0;
+        foreach (RemoteControl.Plugins.RcPluginHeaderButton added in registry.HeaderButtons)
+        {
+            Avalonia.Media.Imaging.Bitmap? picture = null;
+            if (added.Icon is not null) UiSafe.Run(() => picture = new Avalonia.Media.Imaging.Bitmap(new MemoryStream(added.Icon)), "plugin button icon");
+            var button = new ImageButton { Source = picture, PressedSource = picture, Name = "PluginButton_" + slot };
+            ToolTip.SetTip(button, added.ToolTip);
+            button.Click += UiSafe.Handler<RoutedEventArgs>((_, _) => added.Open(new PluginContext(_context, this)), "plugin button " + added.ToolTip);
+            Canvas.SetLeft(button, 38 + 33 * slot++);
+            Canvas.SetTop(button, 48);
+            HeaderCanvas.Children.Add(button);
+        }
     }
 
     private void AddPluginMenus()

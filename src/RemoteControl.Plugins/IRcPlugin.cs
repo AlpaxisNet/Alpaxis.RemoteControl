@@ -28,6 +28,12 @@ public interface IRcPluginHost
     /// <param name="open">Called on the UI thread when the item is chosen; it shows a window and returns it, or returns null.</param>
     void AddMenuItem(string menu, string header, Func<IRcPluginContext, Window?> open);
 
+    /// <summary>Adds a button to the graphical header of every session's main window, next to the program's own buttons.</summary>
+    /// <param name="toolTip">The tool tip.</param>
+    /// <param name="icon">A PNG picture of about 32 by 32 pixels, or null for a plain button.</param>
+    /// <param name="open">Called on the UI thread when the button is clicked; it shows a window and returns it, or returns null.</param>
+    void AddHeaderButton(string toolTip, byte[]? icon, Func<IRcPluginContext, Window?> open);
+
     /// <summary>Writes a line to the program's log.</summary>
     /// <param name="line">The text.</param>
     void Log(string line);
