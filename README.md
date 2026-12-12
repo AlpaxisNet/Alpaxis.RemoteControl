@@ -69,7 +69,7 @@ change. The pictures most often replaced:
 
 | File in `images/` | Is |
 | --- | --- |
-| `rc_icons.png` | the graphical-menu buttons: one 544 by 64 sheet of 32 by 32 pictures in two rows (normal on top, pressed below), the first column left empty, in the order accounts, class list, data blocks, file browser, folder options, GUI scripts, help, level list, local NPCs, NPC list, options, player list, server flags, server options, to all, weapon list |
+| `rc_icons.png` | the graphical-menu buttons: one sheet of square pictures in two rows (normal on top, pressed below), the first column left empty, in the order accounts, class list, data blocks, file browser, folder options, GUI scripts, help, level list, local NPCs, NPC list, options, player list, server flags, server options, to all, weapon list. The sheet may be drawn with separator lines: when its top-left pixel is a solid colour that fills the whole first column and the first row, every run of other pixels between such lines is one picture (the built-in sheet is 562 by 67 with 1-pixel green lines around 32 by 32 pictures); a sheet without lines is read as 32 by 32 pictures from the corner |
 | `rc_background.png` | the picture behind the graphical menu |
 | `rcicon.png` | the application and window icon |
 | `rcicon_*.png`, `pmicon_*.png`, `plisticon*.png` | the player-list rank, private-message and status icons |
