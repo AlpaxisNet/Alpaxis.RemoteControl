@@ -41,6 +41,15 @@
     <TrimmerRootAssembly Include="System.Net.Primitives" />
     <TrimmerRootAssembly Include="System.Security.Cryptography" />
     <TrimmerRootAssembly Include="System.Diagnostics.Process" />
+    <TrimmerRootAssembly Include="System.Private.CoreLib" />
+    <TrimmerRootAssembly Include="System.Runtime" />
+    <TrimmerRootAssembly Include="System.Runtime.InteropServices" />
+    <TrimmerRootAssembly Include="System.Memory" />
+    <TrimmerRootAssembly Include="System.Collections.Concurrent" />
+    <TrimmerRootAssembly Include="System.Numerics.Vectors" />
+    <TrimmerRootAssembly Include="System.Runtime.Intrinsics" />
+    <TrimmerRootAssembly Include="System.IO.Compression" />
+    <TrimmerRootAssembly Include="System.Text.Encoding.Extensions" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
