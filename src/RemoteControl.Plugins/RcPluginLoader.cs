@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace RemoteControl.Plugins;
 
-/// <summary>Finds <c>plugin.json</c> files in the extension folders and loads the DLL each one names. A plugin that fails to load is logged and skipped.</summary>
+/// <summary>Finds <c>extension.json</c> files with the runtime <c>dotnet-plugin</c> in the extension folders and loads the DLL each one names, when the user enabled the extension. A plugin that fails to load is logged and skipped.</summary>
 public static class RcPluginLoader
 {
     private sealed class PluginContext(string path) : AssemblyLoadContext(Path.GetFileNameWithoutExtension(path), false)
@@ -41,14 +41,15 @@ public static class RcPluginLoader
         public void Log(string line) => log(name + ": " + line);
     }
 
-    /// <summary>Loads every plugin found one folder below each root.</summary>
+    /// <summary>Loads every enabled plugin found one folder below each root.</summary>
     /// <param name="roots">The extension folders.</param>
+    /// <param name="isEnabled">Whether the extension with an id is enabled.</param>
     /// <param name="userDirectory">The program's settings folder.</param>
     /// <param name="registry">Receives what the plugins add.</param>
     /// <param name="log">Receives a line for each plugin loaded or failed.</param>
     /// <returns>The number of plugins loaded.</returns>
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Plugin types come from an assembly loaded at run time and are never trimmed.")]
-    public static int LoadAll(IEnumerable<string> roots, string userDirectory, RcPluginRegistry registry, Action<string> log)
+    public static int LoadAll(IEnumerable<string> roots, Func<string, bool> isEnabled, string userDirectory, RcPluginRegistry registry, Action<string> log)
     {
         int loaded = 0;
         foreach (string root in roots)
@@ -56,12 +57,15 @@ public static class RcPluginLoader
             if (!Directory.Exists(root)) continue;
             foreach (string folder in Directory.EnumerateDirectories(root))
             {
-                string manifest = Path.Combine(folder, "plugin.json");
+                string manifest = Path.Combine(folder, "extension.json");
                 if (!File.Exists(manifest)) continue;
                 try
                 {
                     using JsonDocument json = JsonDocument.Parse(File.ReadAllText(manifest));
-                    string entry = json.RootElement.GetProperty("entry").GetString() ?? "";
+                    JsonElement manifestRoot = json.RootElement;
+                    if (!manifestRoot.TryGetProperty("runtime", out JsonElement runtime) || runtime.GetString() != "dotnet-plugin") continue;
+                    if (!isEnabled(manifestRoot.GetProperty("id").GetString() ?? "")) continue;
+                    string entry = manifestRoot.GetProperty("entry").GetString() ?? "";
                     string path = Path.GetFullPath(Path.Combine(folder, entry));
                     if (!path.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new InvalidOperationException("entry is outside the plugin folder");
                     var context = new PluginContext(path);

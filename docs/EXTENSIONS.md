@@ -458,13 +458,13 @@ For compiled standalone executables (e.g. `tool.exe` on Windows or `tool` on Lin
 
 ## Plugin DLLs
 
-An extension can also be a .NET library that runs inside Remote Control, with its own windows and menu items. Put the DLL and what it needs in its own folder under `extensions/` next to a `plugin.json`:
+An extension can also be a .NET library that runs inside Remote Control, with its own windows and menu items. Put the DLL in its own folder under `extensions/` next to an `extension.json` with the runtime `dotnet-plugin`:
 
 ```json
-{ "name": "My Plugin", "entry": "My.Plugin.dll" }
+{ "id": "my-plugin", "name": "My Plugin", "version": "1.0.0", "runtime": "dotnet-plugin", "entry": "My.Plugin.dll" }
 ```
 
-The DLL references `RemoteControl.Plugins.dll` (shipped with the program; do not copy it into the folder) and has a public class implementing `IRcPlugin`. Remote Control creates it once at start, when "Extensions" is on in the RC options, and calls `Load` with a host:
+The package is listed in the Extensions window like any other and is loaded at start when it is enabled there (a change takes effect at the next start) and "Extensions" is on in the RC options. The DLL references `RemoteControl.Plugins.dll` (shipped with the program; do not copy it into the folder) and has a public class implementing `IRcPlugin`. Remote Control creates it once and calls `Load` with a host:
 
 ```csharp
 public sealed class MyPlugin : IRcPlugin
@@ -475,4 +475,3 @@ public sealed class MyPlugin : IRcPlugin
 ```
 
 `AddMenuItem` puts an item in a top menu of every session's main window (the menu is created when no menu has that title). The function runs on the UI thread when the item is chosen and returns the window it showed. `IRcPluginContext` offers the server name, the main window to own dialogs, and `OpenTool` for the program's own windows. The same Avalonia version as the program is used; libraries the program already has are taken from it, anything else is loaded from the plugin folder, or from the plugin DLL itself when it embeds assemblies as resources named `embedded/<assembly name>.dll`, which lets a plugin be a single file. A plugin that fails to load is logged and skipped. Unlike the process extensions above, a plugin runs with the program's rights and a crash in it is a crash of the program.
-
