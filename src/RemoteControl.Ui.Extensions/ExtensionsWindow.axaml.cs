@@ -171,7 +171,9 @@ internal sealed partial class ExtensionsWindow : RcWindow, IExtensionRowActions
         bool enabled = _host.IsEnabled;
         DisabledBanner.IsVisible = !enabled;
         RefreshButton.IsEnabled = enabled;
-        EmptyLabel.IsVisible = enabled && Rows.Count == 0;
+        IReadOnlyList<string> plugins = _host.LoadedPlugins;
+        EmptyLabel.Text = plugins.Count == 0 ? "No extensions installed" : "Plugins loaded: " + string.Join(", ", plugins);
+        EmptyLabel.IsVisible = (enabled && Rows.Count == 0) || (plugins.Count > 0 && Rows.Count == 0);
         string? stateError = _host.StateFileError;
         StateFileBanner.IsVisible = stateError is not null;
         StateFileText.Text = stateError ?? string.Empty;

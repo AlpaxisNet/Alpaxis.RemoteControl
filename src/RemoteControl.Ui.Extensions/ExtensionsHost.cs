@@ -136,6 +136,9 @@ public sealed class ExtensionsHost : IExtensionActions, IDisposable
         UiSafe.Fire(() => Dialogs.ShowErrorAsync("Extension Action", $"{binding.Tooltip} failed:\n{result.Error}", owner), "extension action failed");
     }
 
+    /// <summary>The names of the plugin libraries that were loaded (<c>plugin.json</c> packages).</summary>
+    internal IReadOnlyList<string> LoadedPlugins => _shell.GetService<RemoteControl.Plugins.RcPluginRegistry>()?.Loaded ?? [];
+
     /// <summary>Shows the extensions window (made once, hidden when closed) and brings it to the front.</summary>
     /// <param name="owner">The window that asked, or null.</param>
     /// <returns>The window.</returns>

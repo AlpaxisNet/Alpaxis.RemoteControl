@@ -430,6 +430,11 @@ public sealed class ExtensionManager : IDisposable, IAsyncDisposable
     {
         if (entry.Runtime is not null || !entry.Manifest.IsValid) return;
         entry.RuntimeError = string.Empty;
+        if (entry.Manifest.IsDotnetPlugin)
+        {
+            EnqueueChanged(entry);
+            return;
+        }
         if (!TryBuildCommand(entry.Manifest, out IReadOnlyList<string> arguments, out string error))
         {
             entry.RuntimeError = error;
@@ -771,7 +776,7 @@ public sealed class ExtensionManager : IDisposable, IAsyncDisposable
         ExtensionManifest manifest = entry.Manifest;
         ExtensionStatus status = !manifest.IsValid || entry.RuntimeError.Length > 0 ? ExtensionStatus.Failed
             : entry.Launching ? ExtensionStatus.Starting
-            : entry.Runtime is not null ? ExtensionStatus.Running
+            : entry.Runtime is not null || (manifest.IsDotnetPlugin && entry.Enabled) ? ExtensionStatus.Running
             : entry.Enabled ? ExtensionStatus.Stopped
             : ExtensionStatus.Disabled;
         string error = manifest.Error.Length > 0 ? manifest.Error : entry.RuntimeError;

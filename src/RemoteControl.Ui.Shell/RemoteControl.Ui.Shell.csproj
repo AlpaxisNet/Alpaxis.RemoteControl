@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\RemoteControl.Ui.Common\RemoteControl.Ui.Common.csproj" />
+    <ProjectReference Include="..\RemoteControl.Plugins\RemoteControl.Plugins.csproj" />
     <ProjectReference Include="..\RemoteControl.Core\RemoteControl.Core.csproj" />
     <ProjectReference Include="..\RemoteControl.Protocol\RemoteControl.Protocol.csproj" />
     <InternalsVisibleTo Include="RemoteControl.Ui.Shell.Tests" />
