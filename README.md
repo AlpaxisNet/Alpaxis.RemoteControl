@@ -65,7 +65,17 @@ To replace a built-in file, make the folder beside the program or in [your folde
 | `language-specs/` | the editor colour schemes, such as `language-specs/nord.xml` |
 
 The names are those under [assets/runtime](assets/runtime). Files you don't replace stay built in; restart the program after a
-change. On Linux it needs what every
+change. The pictures most often replaced:
+
+| File in `images/` | Is |
+| --- | --- |
+| `rc_icons.png` | the graphical-menu buttons: one 544 by 64 sheet of 32 by 32 pictures in two rows (normal on top, pressed below), the first column left empty, in the order accounts, class list, data blocks, file browser, folder options, GUI scripts, help, level list, local NPCs, NPC list, options, player list, server flags, server options, to all, weapon list |
+| `rc_background.png` | the picture behind the graphical menu |
+| `rcicon.png` | the application and window icon |
+| `rcicon_*.png`, `pmicon_*.png`, `plisticon*.png` | the player-list rank, private-message and status icons |
+| `rcfiles_*.png` | the file-type icons of the file browser |
+
+Buttons added by an [extension](docs/EXTENSIONS.md#plugin-dlls) bring their own picture and are not part of `rc_icons.png`. On Linux it needs what every
 desktop has: X11 (or XWayland), fontconfig and a font; the tray icon needs a StatusNotifier host (KDE has one, GNOME needs the
 AppIndicator extension that Ubuntu ships).
 
