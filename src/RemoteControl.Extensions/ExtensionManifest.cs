@@ -68,6 +68,9 @@ public sealed record ExtensionManifest
     /// <summary>The runtime name of the GS2Engine host, launched as <c>&lt;package&gt;/GS2Engine(.exe) --extension-stdio</c>.</summary>
     public const string Gs2EngineRuntime = "gs2engine-stdio";
 
+    /// <summary>The <see cref="Runtime"/> of a .NET library that runs inside the program (see <c>RemoteControl.Plugins</c>); it has no process.</summary>
+    public const string DotnetPluginRuntime = "dotnet-plugin";
+
     /// <summary>The package folder (full path, symbolic links not resolved).</summary>
     public required string Directory { get; init; }
 
@@ -132,6 +135,9 @@ public sealed record ExtensionManifest
     public bool IsValid => Error.Length == 0;
 
     /// <summary>Whether the package runs in the GS2Engine host.</summary>
+    public bool IsDotnetPlugin => string.Equals(Runtime, DotnetPluginRuntime, StringComparison.Ordinal);
+
+    /// <summary>Whether the runtime is the GS2 engine.</summary>
     public bool UsesGs2Engine => string.Equals(Runtime, Gs2EngineRuntime, StringComparison.Ordinal);
 
     /// <summary>What "Open" shows: the entry file, or the package folder with automatic discovery or without an entry.</summary>

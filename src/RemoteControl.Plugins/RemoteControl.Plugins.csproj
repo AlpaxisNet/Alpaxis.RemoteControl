@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What a plugin DLL in extensions/<folder>/ references: the contract, the registry the program reads and the loader. -->
+  <PropertyGroup>
+    <RootNamespace>RemoteControl.Plugins</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+  </ItemGroup>
+</Project>
