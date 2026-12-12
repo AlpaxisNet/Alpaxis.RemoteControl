@@ -96,6 +96,7 @@ internal sealed partial class MainWindow
         On(MenuExtensions, () => OpenTool(ToolIds.Extensions));
         On(MenuServerList, () => _context.Shell.ShowServerList(_context));
         On(MenuSignOut, SignOut);
+        AddPluginMenus();
         On(HeaderServerList, () => _context.Shell.ShowServerList(_context));
         On(HeaderSignOut, SignOut);
     }
@@ -158,3 +159,31 @@ internal sealed partial class MainWindow
         Canvas.SetLeft(NpcServerLabel, Math.Max(0, (width - labelWidth) / 2));
     }
 }
+
+internal sealed partial class MainWindow
+{
+    private sealed class PluginContext(SessionContext context, Window owner) : RemoteControl.Plugins.IRcPluginContext
+    {
+        public string ServerName => context.ServerName;
+        public Window? Owner => owner;
+        public Window? OpenTool(string toolId, object? argument = null) => context.OpenTool(toolId, argument);
+    }
+
+    private void AddPluginMenus()
+    {
+        if (_context.Shell.GetService<RemoteControl.Plugins.RcPluginRegistry>() is not { } registry) return;
+        foreach (RemoteControl.Plugins.RcPluginMenuItem added in registry.MenuItems)
+        {
+            MenuItem? menu = MainMenu.Items.OfType<MenuItem>().FirstOrDefault(m => string.Equals(m.Header as string, added.Menu, StringComparison.Ordinal));
+            if (menu is null)
+            {
+                menu = new MenuItem { Header = added.Menu };
+                MainMenu.Items.Add(menu);
+            }
+            var item = new MenuItem { Header = added.Header };
+            item.Click += UiSafe.Handler<RoutedEventArgs>((_, _) => added.Open(new PluginContext(_context, this)), "plugin " + added.Header);
+            menu.Items.Add(item);
+        }
+    }
+}
+

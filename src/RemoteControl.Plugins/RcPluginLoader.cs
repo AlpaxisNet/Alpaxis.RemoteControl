@@ -1,0 +1,77 @@
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Text.Json;
+
+namespace RemoteControl.Plugins;
+
+/// <summary>Finds <c>plugin.json</c> files in the extension folders and loads the DLL each one names. A plugin that fails to load is logged and skipped.</summary>
+public static class RcPluginLoader
+{
+    private sealed class PluginContext(string path) : AssemblyLoadContext(Path.GetFileNameWithoutExtension(path), false)
+    {
+        private readonly AssemblyDependencyResolver _resolver = new(path);
+
+        protected override Assembly? Load(AssemblyName name)
+        {
+            if (AssemblyLoadContext.Default.Assemblies.Any(loaded => string.Equals(loaded.GetName().Name, name.Name, StringComparison.Ordinal))) return null;
+            string? file = _resolver.ResolveAssemblyToPath(name);
+            if (file is not null) return LoadFromAssemblyPath(file);
+            string beside = Path.Combine(Path.GetDirectoryName(path)!, name.Name + ".dll");
+            return File.Exists(beside) ? LoadFromAssemblyPath(beside) : null;
+        }
+
+        protected override nint LoadUnmanagedDll(string name)
+        {
+            string? file = _resolver.ResolveUnmanagedDllToPath(name);
+            return file is null ? 0 : LoadUnmanagedDllFromPath(file);
+        }
+    }
+
+    private sealed class Host(string folder, string userDirectory, string name, RcPluginRegistry registry, Action<string> log) : IRcPluginHost
+    {
+        public string Folder => folder;
+        public string UserDirectory => userDirectory;
+        public void AddMenuItem(string menu, string header, Func<IRcPluginContext, Avalonia.Controls.Window?> open) => registry.Add(new RcPluginMenuItem(menu, header, open));
+        public void Log(string line) => log(name + ": " + line);
+    }
+
+    /// <summary>Loads every plugin found one folder below each root.</summary>
+    /// <param name="roots">The extension folders.</param>
+    /// <param name="userDirectory">The program's settings folder.</param>
+    /// <param name="registry">Receives what the plugins add.</param>
+    /// <param name="log">Receives a line for each plugin loaded or failed.</param>
+    /// <returns>The number of plugins loaded.</returns>
+    public static int LoadAll(IEnumerable<string> roots, string userDirectory, RcPluginRegistry registry, Action<string> log)
+    {
+        int loaded = 0;
+        foreach (string root in roots)
+        {
+            if (!Directory.Exists(root)) continue;
+            foreach (string folder in Directory.EnumerateDirectories(root))
+            {
+                string manifest = Path.Combine(folder, "plugin.json");
+                if (!File.Exists(manifest)) continue;
+                try
+                {
+                    using JsonDocument json = JsonDocument.Parse(File.ReadAllText(manifest));
+                    string entry = json.RootElement.GetProperty("entry").GetString() ?? "";
+                    string path = Path.GetFullPath(Path.Combine(folder, entry));
+                    if (!path.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new InvalidOperationException("entry is outside the plugin folder");
+                    Assembly assembly = new PluginContext(path).LoadFromAssemblyPath(path);
+                    foreach (Type type in assembly.GetTypes().Where(t => !t.IsAbstract && typeof(IRcPlugin).IsAssignableFrom(t)))
+                    {
+                        var plugin = (IRcPlugin)Activator.CreateInstance(type)!;
+                        plugin.Load(new Host(folder, userDirectory, plugin.Name, registry, log));
+                        log("plugin loaded: " + plugin.Name);
+                        loaded++;
+                    }
+                }
+                catch (Exception failure)
+                {
+                    log("plugin " + Path.GetFileName(folder) + " failed: " + failure.Message);
+                }
+            }
+        }
+        return loaded;
+    }
+}

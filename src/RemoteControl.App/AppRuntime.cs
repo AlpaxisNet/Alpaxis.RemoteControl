@@ -165,6 +165,9 @@ internal sealed class AppRuntime
         shell.Own(extensions);
         shell.SetService<IExtensionActions>(extensions);
         GroupFeatures.RegisterAll(tools, extensions);
+        var plugins = new RemoteControl.Plugins.RcPluginRegistry();
+        shell.SetService(plugins);
+        if (services.Options.Current.ExtensionsEnabled) RemoteControl.Plugins.RcPluginLoader.LoadAll(RemoteControl.Extensions.ExtensionManagerOptions.ForUser(services.Paths).PackageRoots, services.Paths.UserDirectory, plugins, line => services.Log.Info(line));
 
         var start = new StartController(services, shell, shell.ConnectAsync);
         start.LoginClosed += (_, _) => shell.Quit();

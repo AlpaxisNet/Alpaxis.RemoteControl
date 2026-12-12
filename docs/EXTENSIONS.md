@@ -453,3 +453,26 @@ For compiled standalone executables (e.g. `tool.exe` on Windows or `tool` on Lin
    - **View Log** (`view-list-symbolic`): Opens a modal window showing recent unbuffered `stdout` and `stderr` output.
    - **Details** (`dialog-information-symbolic`): Displays full manifest properties and capabilities.
    - **Remove** (`user-trash-symbolic`): Prompts to terminate the process and uninstall the extension package from disk.
+
+---
+
+## Plugin DLLs
+
+An extension can also be a .NET library that runs inside Remote Control, with its own windows and menu items. Put the DLL and what it needs in its own folder under `extensions/` next to a `plugin.json`:
+
+```json
+{ "name": "My Plugin", "entry": "My.Plugin.dll" }
+```
+
+The DLL references `RemoteControl.Plugins.dll` (shipped with the program; do not copy it into the folder) and has a public class implementing `IRcPlugin`. Remote Control creates it once at start, when "Extensions" is on in the RC options, and calls `Load` with a host:
+
+```csharp
+public sealed class MyPlugin : IRcPlugin
+{
+    public string Name => "My Plugin";
+    public void Load(IRcPluginHost host) => host.AddMenuItem("Misc", "My Tool", context => new MyToolWindow());
+}
+```
+
+`AddMenuItem` puts an item in a top menu of every session's main window (the menu is created when no menu has that title). The function runs on the UI thread when the item is chosen and returns the window it showed. `IRcPluginContext` offers the server name, the main window to own dialogs, and `OpenTool` for the program's own windows. The same Avalonia version as the program is used; libraries the program already has are taken from it, anything else is loaded from the plugin folder. A plugin that fails to load is logged and skipped. Unlike the process extensions above, a plugin runs with the program's rights and a crash in it is a crash of the program.
+

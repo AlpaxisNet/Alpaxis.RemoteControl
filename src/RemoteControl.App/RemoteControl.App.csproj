@@ -28,6 +28,10 @@
   <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
     <!-- X11FileDrop reaches into this assembly by reflection. -->
     <TrimmerRootAssembly Include="Avalonia.X11" />
+    <!-- Plugin DLLs in extensions/ use Avalonia members this program does not, so the assemblies stay whole. -->
+    <TrimmerRootAssembly Include="Avalonia.Base" />
+    <TrimmerRootAssembly Include="Avalonia.Controls" />
+    <TrimmerRootAssembly Include="Avalonia.Skia" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
@@ -44,6 +48,7 @@
     <ProjectReference Include="..\RemoteControl.Protocol\RemoteControl.Protocol.csproj" />
     <ProjectReference Include="..\RemoteControl.Extensions\RemoteControl.Extensions.csproj" />
     <ProjectReference Include="..\RemoteControl.Ui.Common\RemoteControl.Ui.Common.csproj" />
+    <ProjectReference Include="..\RemoteControl.Plugins\RemoteControl.Plugins.csproj" />
     <ProjectReference Include="..\RemoteControl.Ui.Shell\RemoteControl.Ui.Shell.csproj" />
     <ProjectReference Include="..\RemoteControl.Ui.Start\RemoteControl.Ui.Start.csproj" />
     <ProjectReference Include="..\RemoteControl.Ui.Session\RemoteControl.Ui.Session.csproj" />
