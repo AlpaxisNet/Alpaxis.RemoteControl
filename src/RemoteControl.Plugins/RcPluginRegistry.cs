@@ -16,6 +16,9 @@ public sealed class RcPluginRegistry
     /// <summary>The menu items, in the order they were added.</summary>
     public IReadOnlyList<RcPluginMenuItem> MenuItems => _items;
 
+    /// <summary>The names of the plugins that were loaded.</summary>
+    public List<string> Loaded { get; } = [];
+
     /// <summary>Adds a menu item.</summary>
     /// <param name="item">The item.</param>
     public void Add(RcPluginMenuItem item) => _items.Add(item);

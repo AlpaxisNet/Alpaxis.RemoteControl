@@ -11,9 +11,15 @@ public static class RcPluginLoader
     {
         private readonly AssemblyDependencyResolver _resolver = new(path);
 
+        public Assembly? Entry { get; set; }
+
         protected override Assembly? Load(AssemblyName name)
         {
             if (AssemblyLoadContext.Default.Assemblies.Any(loaded => string.Equals(loaded.GetName().Name, name.Name, StringComparison.Ordinal))) return null;
+            if (Entry?.GetManifestResourceStream("embedded/" + name.Name + ".dll") is { } embedded)
+            {
+                using (embedded) return LoadFromStream(embedded);
+            }
             string? file = _resolver.ResolveAssemblyToPath(name);
             if (file is not null) return LoadFromAssemblyPath(file);
             string beside = Path.Combine(Path.GetDirectoryName(path)!, name.Name + ".dll");
@@ -41,6 +47,7 @@ public static class RcPluginLoader
     /// <param name="registry">Receives what the plugins add.</param>
     /// <param name="log">Receives a line for each plugin loaded or failed.</param>
     /// <returns>The number of plugins loaded.</returns>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Plugin types come from an assembly loaded at run time and are never trimmed.")]
     public static int LoadAll(IEnumerable<string> roots, string userDirectory, RcPluginRegistry registry, Action<string> log)
     {
         int loaded = 0;
@@ -57,11 +64,14 @@ public static class RcPluginLoader
                     string entry = json.RootElement.GetProperty("entry").GetString() ?? "";
                     string path = Path.GetFullPath(Path.Combine(folder, entry));
                     if (!path.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new InvalidOperationException("entry is outside the plugin folder");
-                    Assembly assembly = new PluginContext(path).LoadFromAssemblyPath(path);
+                    var context = new PluginContext(path);
+                    Assembly assembly = context.LoadFromAssemblyPath(path);
+                    context.Entry = assembly;
                     foreach (Type type in assembly.GetTypes().Where(t => !t.IsAbstract && typeof(IRcPlugin).IsAssignableFrom(t)))
                     {
                         var plugin = (IRcPlugin)Activator.CreateInstance(type)!;
                         plugin.Load(new Host(folder, userDirectory, plugin.Name, registry, log));
+                        registry.Loaded.Add(plugin.Name);
                         log("plugin loaded: " + plugin.Name);
                         loaded++;
                     }
