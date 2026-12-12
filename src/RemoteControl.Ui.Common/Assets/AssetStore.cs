@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -59,6 +60,8 @@ public sealed class AssetStore
     private const int ButtonCell = 32;
     private static readonly string[] SheetButtons = ["accounts", "classlist", "datablocks", "filebrowser", "folderoptions", "guiscripts", "help", "levellist", "localnpcs", "npclist", "options", "playerlist", "serverflags", "serveroptions", "toalls", "weaponlist"];
     private readonly Dictionary<(int X, int Y, int Size), Bitmap> _cells = new();
+    private (int X, int Y, int Size)[][]? _grid;
+    private bool _gridRead;
 
     private readonly object _gate = new();
     private readonly AppPaths _paths;
@@ -196,6 +199,8 @@ public sealed class AssetStore
             _cache.Clear();
             _order.Clear();
             _cells.Clear();
+            _gridRead = false;
+            _grid = null;
             _reported.Clear();
         }
         _appIcon = null;
@@ -208,7 +213,69 @@ public sealed class AssetStore
     public Bitmap ButtonIcon(string name, bool pressed)
     {
         int index = Array.IndexOf(SheetButtons, name);
-        return index < 0 ? Placeholder : Cell((index + 1) * ButtonCell, pressed ? ButtonCell : 0, ButtonCell);
+        if (index < 0) return Placeholder;
+        if (SheetGrid() is not { } grid) return Cell((index + 1) * ButtonCell, pressed ? ButtonCell : 0, ButtonCell);
+        int row = pressed ? 1 : 0;
+        if (row >= grid.Length || index + 1 >= grid[row].Length) return Placeholder;
+        (int x, int y, int size) = grid[row][index + 1];
+        return Cell(x, y, size);
+    }
+
+    private (int X, int Y, int Size)[][]? SheetGrid()
+    {
+        lock (_gate)
+            if (_gridRead) return _grid;
+        (int X, int Y, int Size)[][]? grid = TryGet(SheetName, out Bitmap? sheet) ? ReadGrid(sheet) : null;
+        lock (_gate)
+        {
+            _grid = grid;
+            _gridRead = true;
+        }
+        return grid;
+    }
+
+    private static (int X, int Y, int Size)[][]? ReadGrid(Bitmap sheet)
+    {
+        int width = sheet.PixelSize.Width, height = sheet.PixelSize.Height, stride = width * 4;
+        if (width < 3 || height < 3) return null;
+        var pixels = new byte[stride * height];
+        nint buffer = Marshal.AllocHGlobal(pixels.Length);
+        try
+        {
+            sheet.CopyPixels(new PixelRect(0, 0, width, height), buffer, pixels.Length, stride);
+            Marshal.Copy(buffer, pixels, 0, pixels.Length);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+        uint At(int x, int y) => BitConverter.ToUInt32(pixels, y * stride + x * 4);
+        uint border = At(0, 0);
+        if (border >> 24 != 0xFF) return null;
+        bool[] vertical = new bool[width], horizontal = new bool[height];
+        for (int x = 0; x < width; x++) vertical[x] = Enumerable.Range(0, height).All(y => At(x, y) == border);
+        for (int y = 0; y < height; y++) horizontal[y] = Enumerable.Range(0, width).All(x => At(x, y) == border);
+        if (!vertical[0] || !horizontal[0]) return null;
+        List<(int Start, int Length)> columns = Spans(vertical), rows = Spans(horizontal);
+        if (columns.Count < 2 || rows.Count < 2 || columns.Any(column => column.Length != rows[0].Length) || rows.Any(row => row.Length != rows[0].Length)) return null;
+        return rows.Select(row => columns.Select(column => (column.Start, row.Start, column.Length)).ToArray()).ToArray();
+    }
+
+    private static List<(int Start, int Length)> Spans(bool[] lines)
+    {
+        var spans = new List<(int Start, int Length)>();
+        for (int i = 0; i < lines.Length;)
+        {
+            if (lines[i]) { i++; continue; }
+            int start = i;
+            while (i < lines.Length && !lines[i]) i++;
+            spans.Add((start, i - start));
+        }
+        return spans;
     }
 
     /// <summary>
