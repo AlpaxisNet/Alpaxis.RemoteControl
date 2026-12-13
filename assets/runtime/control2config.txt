@@ -9,6 +9,7 @@ afktimeout=15
 globalhotkey=
 logrcchat=false
 separatefindresults=true
+checkforupdates=true
 chatlogfile=logs/log.txt
 downloadfolder=Downloads
 externaleditorworkspace=ExternalEditor
