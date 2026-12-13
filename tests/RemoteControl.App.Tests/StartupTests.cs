@@ -137,7 +137,7 @@ public sealed class StartupTests
             Assert.True(runtime.Tools.IsRegistered((string)field.GetValue(null)!), field.Name);
         Assert.True(runtime.StartController.IsLoginVisible);
         Assert.Same(runtime.Extensions, runtime.Shell.GetService<IExtensionActions>());
-        Assert.Equal(new[] { "Open", "-", "Quit" }, tray.Menu.Select(entry => entry.Label.Length == 0 ? "-" : entry.Label).ToArray());
+        Assert.Equal(new[] { "Open", "Check for Updates", "-", "Quit" }, tray.Menu.Select(entry => entry.Label.Length == 0 ? "-" : entry.Label).ToArray());
         Assert.True(runtime.Shell.TrayAvailable);
         await runtime.Hotkey.Current;
         Assert.Equal(Hotkeys.Hotkey.Parse("ctrl+alt+r"), Assert.Single(hotkey.Requests));
