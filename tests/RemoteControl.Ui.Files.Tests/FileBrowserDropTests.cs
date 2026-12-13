@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using RemoteControl.Protocol.Testing;
@@ -51,6 +52,29 @@ public sealed class FileBrowserDropTests
         f.Browser.RaiseFilesReceived("levels/", [Fixture.File("a.nw")]);
         f.Fake.IsConnected = false;
         Assert.False(target.FileDragOver(new Point(1, 1)));
+    }
+
+    [AvaloniaFact]
+    public async Task Several_files_dragged_out_before_they_are_fetched_still_leave_the_window()
+    {
+        using var f = new Fixture();
+        FileBrowserWindow window = f.OpenWithListing("levels/", Fixture.File("a.nw"), Fixture.File("b.nw"), Fixture.File("c.nw"));
+        foreach (string name in new[] { "a.nw", "b.nw", "c.nw" }) f.Browser.RemoteFiles["levels/" + name] = "GLEVNW01"u8.ToArray();
+        var list = TestUi.Find<ListBox>(window, "FileList");
+        foreach (var row in window.Rows) list.SelectedItems!.Add(row);
+        TestUi.Settle();
+        IReadOnlyList<string>? left = null;
+        FileDrop.DragOut = paths => { left = paths; return Task.CompletedTask; };
+        try
+        {
+            Point start = list.ContainerFromIndex(0)!.TranslatePoint(new Point(20, 8), window)!.Value;
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(start + new Point(12, 0));
+            window.MouseMove(new Point(-40, -40));
+            await TestUi.WaitUntilAsync(() => left is not null, what: "the drag out");
+            Assert.Equal(3, left!.Count);
+        }
+        finally { FileDrop.DragOut = null; }
     }
 
     [AvaloniaFact]

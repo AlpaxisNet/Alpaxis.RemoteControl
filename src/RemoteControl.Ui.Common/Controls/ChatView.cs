@@ -96,6 +96,7 @@ public sealed class ChatView : UserControl
         _editor.TextArea.TextView.ElementGenerators.Add(_emotes);
         _editor.TextArea.AddHandler(PointerPressedEvent, OnTextPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _editor.TextArea.AddHandler(PointerMovedEvent, OnTextPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+        _editor.TextArea.AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.Tab && !e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt) && TabTarget is { } target) { e.Handled = true; target.Focus(); } }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _editor.TextArea.PointerExited += (_, _) => SetHoveringLink(false);
         _editor.ContextMenu = BuildContextMenu();
         Bind(_editor, TemplatedControl.BackgroundProperty, ThemeKeys.ChatBackBrush);
@@ -106,6 +107,9 @@ public sealed class ChatView : UserControl
         ResourcesChanged += (_, _) => RefreshBrushes();
         _editor.TemplateApplied += (_, _) => HookScroller();
     }
+
+    /// <summary>The control that takes the focus when Tab is pressed inside the text (the entry line below it).</summary>
+    public Control? TabTarget { get; set; }
 
     /// <summary>Raised when a link is clicked with the left button.</summary>
     public event EventHandler<ChatLinkEventArgs>? LinkClicked;

@@ -94,7 +94,7 @@ internal sealed partial class MainWindow
 
     private ChatView NewChatView()
     {
-        var view = new ChatView { Services = _context.App };
+        var view = new ChatView { Services = _context.App, TabTarget = ChatEntry };
         view.LinkClicked += UiSafe.Handler<ChatLinkEventArgs>((_, e) => _context.App.Urls.Open(e.Url), "MainWindow.Link");
         return view;
     }

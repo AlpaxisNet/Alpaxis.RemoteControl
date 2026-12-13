@@ -49,7 +49,7 @@ what changed is underneath:
 put it anywhere and start it (on Linux make it executable first):
 
 ```bash
-chmod +x RemoteControl-1.3.12-linux-x64 && ./RemoteControl-1.3.12-linux-x64
+chmod +x RemoteControl-1.3.13-linux-x64 && ./RemoteControl-1.3.13-linux-x64
 ```
 
 The download is one program file that unpacks its libraries, pictures, sounds, fonts, language files and default options into a

@@ -16,6 +16,7 @@ internal sealed class LogView : UserControl
     private readonly TextEditor _editor;
     private readonly List<string> _lines = new();
     private int _characters;
+    private int _settle;
 
     /// <summary>Creates an empty log.</summary>
     public LogView()
@@ -31,9 +32,11 @@ internal sealed class LogView : UserControl
             Padding = new Avalonia.Thickness(4, 2, 10, 2),
             FontFamily = FontFamily.Default,
         };
+        _editor.Options.AllowScrollBelowDocument = false;
         _editor.Bind(TextEditor.BackgroundProperty, _editor.GetResourceObservable("RcEditorBrush"));
         _editor.Bind(TextEditor.ForegroundProperty, _editor.GetResourceObservable("RcTextBrush"));
         _editor.TextArea.Caret.CaretBrush = Brushes.Transparent;
+        _editor.TextArea.TextView.VisualLinesChanged += (_, _) => { if (_settle > 0) { _settle--; Tail(); } };
         Content = _editor;
     }
 
@@ -80,7 +83,14 @@ internal sealed class LogView : UserControl
         }
 
         Trim();
-        _editor.ScrollToEnd();
+        _settle = 3;
+        Avalonia.Threading.Dispatcher.UIThread.Post(Tail, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void Tail()
+    {
+        _editor.CaretOffset = _editor.Document.TextLength;
+        _editor.TextArea.Caret.BringCaretToView();
     }
 
     /// <summary>Removes every line.</summary>

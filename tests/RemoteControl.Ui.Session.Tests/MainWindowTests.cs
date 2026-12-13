@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -43,6 +44,18 @@ public sealed class MainWindowTests
         using IDisposable offered = test.Context.Services.Provide<ISyncStatus>(sync);
         TestUi.Settle();
         Assert.Equal("Test Server [Players: 2] [Sync: 40%] - " + BuildInfo.Date, window.Title);
+    }
+
+    [AvaloniaFact]
+    public void Tab_in_the_chat_text_moves_the_focus_to_the_entry()
+    {
+        using TestSession test = NewSession();
+        MainWindow window = ShowMain(test);
+        window.MainChat.Editor.TextArea.Focus();
+        TestUi.Settle();
+        HeadlessWindowExtensions.KeyPress(window, Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+        TestUi.Settle();
+        Assert.True(window.ChatEntry.IsFocused);
     }
 
     [AvaloniaFact]
