@@ -38,6 +38,7 @@ internal sealed partial class PrivateMessageWindow : RcWindow
         if (sourceServer.Length > 0 && !string.Equals(sourceServer, server, StringComparison.OrdinalIgnoreCase)) title += " (on " + sourceServer + ")";
         Title = title;
         Conversation.Services = owner?.App;
+        Conversation.TabTarget = Reply;
         Conversation.MaximumLines = MaximumLines;
         if (owner is not null) Conversation.LinkClicked += UiSafe.Handler<ChatLinkEventArgs>((_, e) => owner.App.Urls.Open(e.Url), "PM.Link");
         SendButton.Click += On.ClickAsync(SendAsync, "PM.Send");

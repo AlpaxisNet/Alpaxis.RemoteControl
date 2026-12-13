@@ -55,6 +55,7 @@ internal sealed partial class FileBrowserWindow : RcWindow, IFileDropTarget
     private IReadOnlyList<string> _dragPaths = Array.Empty<string>();
     private bool _dragging;
     private bool _draggingOut;
+    private PointerEventArgs? _lastMove;
     private object[]? _pressSelection;
     private IReadOnlyList<IStorageItem>? _staged;
 
@@ -1177,12 +1178,14 @@ internal sealed partial class FileBrowserWindow : RcWindow, IFileDropTarget
         Cursor = DragCursor;
         DragGhostText.Text = RemotePaths.NameOf(_dragPaths[0]) + (_dragPaths.Count > 1 ? $" +{_dragPaths.Count - 1} more" : string.Empty);
         _staged = null;
+        _lastMove = null;
         if ((OperatingSystem.IsWindows() || FileDrop.DragOut is not null) && _context is not null) UiSafe.Fire(() => StageDragAsync(_dragPaths), "FileBrowser.DragStage");
     }
 
     private void TrackDrag(PointerEventArgs e)
     {
         if (!_dragging) return;
+        _lastMove = e;
         Point now = e.GetPosition(this);
         DragGhost.HorizontalOffset = now.X + 14;
         DragGhost.VerticalOffset = now.Y + 14;
@@ -1202,7 +1205,9 @@ internal sealed partial class FileBrowserWindow : RcWindow, IFileDropTarget
             LocalWrite written = await LocalCopies.WriteAsync(target, content, ModifiedOf(path)).ConfigureAwait(true);
             if (written.Path is not null && await StorageProvider.TryGetFileFromPathAsync(written.Path).ConfigureAwait(true) is { } file) files.Add(file);
         }
-        if (ReferenceEquals(paths, _dragPaths) && _dragging) _staged = files;
+        if (!ReferenceEquals(paths, _dragPaths) || !_dragging) return;
+        _staged = files;
+        if (files.Count > 0 && _lastMove is { } move && !new Rect(Bounds.Size).Contains(move.GetPosition(this))) await DragOutAsync(move, files).ConfigureAwait(true);
     }
 
     private async Task DragOutAsync(PointerEventArgs trigger, IReadOnlyList<IStorageItem> files)
