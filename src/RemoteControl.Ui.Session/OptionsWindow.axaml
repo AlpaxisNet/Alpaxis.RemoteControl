@@ -62,6 +62,7 @@
               <CheckBox Name="newpmalerts" Content="Show new PM Alerts in RC Chat" />
               <CheckBox Name="notificationsounds" Content="Play sounds for alerts and PMs" />
               <CheckBox Name="separatefindresults" Content="Separate find results tabs" />
+              <CheckBox Name="checkforupdates" Content="Check for updates at start" />
               <CheckBox Name="afkenabled" Content="Set nickname to Away when inactive" />
               <CheckBox Name="modernfilebrowser" Content="Modern File Browser" />
               <CheckBox Name="filebrowserhoverpreview" Content="File Browser hover previews" />

@@ -151,7 +151,7 @@ The tests need no network, no screen and none of your files: the window tests dr
 browser or any other program on your desktop. Two tests talk to a real network and run only when you name one
 (`RC_LIVE_LISTSERVER=host:port`, `RC_LIVE_ACCOUNT`, `RC_LIVE_PASSWORD_FILE`, optionally `RC_LIVE_SERVER`): use a test network of
 your own. GitHub Actions builds and tests every push on Linux and Windows ([build.yml](.github/workflows/build.yml)) and
-publishes the packages of every `v*` tag as a release ([release.yml](.github/workflows/release.yml)).
+publishes the packages of every `v*` tag as a release ([release.yml](.github/workflows/release.yml)). The release also carries `update.json`, signed with a key kept as a repository secret; the program checks it at start (`checkforupdates=false` in the options turns that off), verifies the signature and the package's SHA-256, and replaces its own files after you confirm, keeping the old ones in `update-previous/`.
 
 ## Repository
 
