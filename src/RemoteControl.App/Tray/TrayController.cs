@@ -197,6 +197,9 @@ internal sealed class TrayController : IDisposable
             case TrayCommand.TogglePrimary when session is not null:
                 _shell.TogglePrimary(session);
                 break;
+            case TrayCommand.CheckForUpdates:
+                UiSafe.Fire(() => RemoteControl.App.Updates.AppUpdates.RunAsync(_shell, _shell.Services, true), "update check");
+                break;
             case TrayCommand.Quit:
                 _shell.Quit();
                 break;

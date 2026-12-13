@@ -16,7 +16,7 @@ public sealed class TrayMenuModelTests
     {
         IReadOnlyList<TrayMenuEntry> menu = TrayMenuModel.Build(new TrayMenuState([]));
 
-        Assert.Equal(new[] { "Open", "-", "Quit" }, Labels(menu));
+        Assert.Equal(new[] { "Open", "Check for Updates", "-", "Quit" }, Labels(menu));
         Assert.Equal("Remote Control", TrayMenuModel.ToolTip(new TrayMenuState([])));
     }
 
@@ -27,7 +27,7 @@ public sealed class TrayMenuModelTests
 
         IReadOnlyList<TrayMenuEntry> menu = TrayMenuModel.Build(state);
 
-        Assert.Equal(new[] { "Open", "Sign out", "-", "Classic", "Sign out Classic", "Primary Windows", "-", "Quit" }, Labels(menu));
+        Assert.Equal(new[] { "Open", "Sign out", "-", "Classic", "Sign out Classic", "Primary Windows", "Check for Updates", "-", "Quit" }, Labels(menu));
         Assert.True(menu[3].Checked);
         Assert.Equal(TrayCommand.ShowSession, menu[3].Command);
         Assert.Equal(0, menu[3].Session);
@@ -53,7 +53,7 @@ public sealed class TrayMenuModelTests
         {
             "Open", "Server List", "Sign out", "Latest Private Message", "-",
             "[*] Alpha", "Sign out [*] Alpha", "Beta", "Sign out Beta", "Gamma (disconnected)", "Sign out Gamma (disconnected)",
-            "Primary Windows", "-", "Quit",
+            "Primary Windows", "Check for Updates", "-", "Quit",
         }, Labels(menu));
         Assert.Equal(new bool?[] { false, true, false }, menu.Where(entry => entry.Command == TrayCommand.ShowSession).Select(entry => entry.Checked).ToArray());
         Assert.Equal(new bool?[] { true, false, false }, menu[11].Items.Select(entry => entry.Checked).ToArray());
@@ -116,7 +116,7 @@ public sealed class TrayControllerTests
     public async Task The_menu_follows_the_sessions_without_stale_or_duplicated_entries()
     {
         using var rig = new Rig();
-        Assert.Equal(new[] { "Open", "-", "Quit" }, Labels(rig.Icon));
+        Assert.Equal(new[] { "Open", "Check for Updates", "-", "Quit" }, Labels(rig.Icon));
 
         SessionContext first = await rig.Harness.ConnectedAsync("Alpha");
         SessionContext second = await rig.Harness.ConnectedAsync("Beta");

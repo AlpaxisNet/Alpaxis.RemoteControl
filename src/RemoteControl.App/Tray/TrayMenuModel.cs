@@ -33,6 +33,9 @@ internal enum TrayCommand
     /// <summary>Marks a session as primary or not (the <c>[*]</c> marker).</summary>
     TogglePrimary,
 
+    /// <summary>"Check for Updates".</summary>
+    CheckForUpdates,
+
     /// <summary>"Quit".</summary>
     Quit,
 }
@@ -121,6 +124,7 @@ internal static class TrayMenuModel
                 primary.Add(new TrayMenuEntry(TrayCommand.TogglePrimary, state.Sessions[index].Name, index, state.Sessions[index].Primary));
             entries.Add(new TrayMenuEntry(TrayCommand.Submenu, "Primary Windows", Children: primary));
         }
+        entries.Add(new TrayMenuEntry(TrayCommand.CheckForUpdates, "Check for Updates"));
         entries.Add(new TrayMenuEntry(TrayCommand.Separator, string.Empty));
         entries.Add(new TrayMenuEntry(TrayCommand.Quit, "Quit"));
         return entries;
