@@ -266,7 +266,8 @@ internal sealed partial class MainWindow
 
     private void BeginFindResults()
     {
-        _findTab = AddTab(FindTabName, ChatTabKind.FindResults, closable: true, select: true);
+        if (_findTab is null) _findTab = AddTab(FindTabName, ChatTabKind.FindResults, closable: true, select: true);
+        else { _findTab.Results?.Clear(); ChatTabs.SelectedItem = _findTab.Item; }
         _find.Begin(string.Empty);
     }
 
