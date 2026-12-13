@@ -45,14 +45,14 @@ what changed is underneath:
 
 ## Get started
 
-**Download** the package for your system from the [latest release](https://github.com/AlpaxisNet/RemoteControl/releases/latest),
-unpack it anywhere and start `RemoteControl` (`RemoteControl.exe`):
+**Download** the program for your system from the [latest release](https://github.com/AlpaxisNet/RemoteControl/releases/latest),
+put it anywhere and start it (on Linux make it executable first):
 
 ```bash
-tar -xzf RemoteControl-1.3.11-linux-x64.tar.gz && cd RemoteControl-1.3.11-linux-x64 && ./RemoteControl
+chmod +x RemoteControl-1.3.11-linux-x64 && ./RemoteControl-1.3.11-linux-x64
 ```
 
-The package is one program file that unpacks its libraries, pictures, sounds, fonts, language files and default options into a
+The download is one program file that unpacks its libraries, pictures, sounds, fonts, language files and default options into a
 temporary folder when it starts. The options are saved as `control2config.txt` in [your folder](#your-files).
 
 To replace a built-in file, make the folder beside the program or in [your folder](#your-files) and give your file the same name
@@ -145,13 +145,13 @@ You need the .NET 11 SDK and nothing else.
 | --- | --- |
 | Build | `dotnet build RemoteControl.sln -c Release` (0 warnings; warnings are errors) |
 | Test | `dotnet test RemoteControl.sln -c Release --no-build` |
-| Packages | `scripts/publish.sh` (Linux, macOS, Git Bash) or `scripts/publish.ps1` (Windows): `bin/<system>/` and an archive for each of `linux-x64` and `win-x64`; name other systems as arguments |
+| Packages | `scripts/publish.sh` (Linux, macOS, Git Bash) or `scripts/publish.ps1` (Windows): `bin/<system>/` and `publish/RemoteControl-<version>-<system>` for each of `linux-x64` and `win-x64`; name other systems as arguments |
 
 The tests need no network, no screen and none of your files: the window tests draw into memory, and a test can never start a
 browser or any other program on your desktop. Two tests talk to a real network and run only when you name one
 (`RC_LIVE_LISTSERVER=host:port`, `RC_LIVE_ACCOUNT`, `RC_LIVE_PASSWORD_FILE`, optionally `RC_LIVE_SERVER`): use a test network of
 your own. GitHub Actions builds and tests every push on Linux and Windows ([build.yml](.github/workflows/build.yml)) and
-publishes the packages of every `v*` tag as a release ([release.yml](.github/workflows/release.yml)). The release also carries `update.json`, signed with a key kept as a repository secret; the program checks it at start (`checkforupdates=false` in the options turns that off), verifies the signature and the package's SHA-256, and replaces its own files after you confirm, keeping the old ones in `update-previous/`.
+publishes the packages of every `v*` tag as a release ([release.yml](.github/workflows/release.yml)). The release also carries `update.json`, signed with a key kept as a repository secret; the program checks it at start (`checkforupdates=false` in the options turns that off), verifies the signature and the download's SHA-256, and replaces its own program file after you confirm, keeping the old one in `update-previous/`.
 
 ## Repository
 
