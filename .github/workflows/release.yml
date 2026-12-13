@@ -55,6 +55,20 @@ jobs:
         with:
           path: packages
           merge-multiple: true
+      - name: Sign the update manifest
+        env:
+          UPDATE_KEY: ${{ secrets.RC_UPDATE_KEY }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=${TAG#v}
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          win="RemoteControl-$version-win-x64.zip"
+          linux="RemoteControl-$version-linux-x64.tar.gz"
+          jq -n --arg v "$version" --arg wu "$base/$win" --arg wh "$(sha256sum "packages/$win" | cut -d' ' -f1)" --arg lu "$base/$linux" --arg lh "$(sha256sum "packages/$linux" | cut -d' ' -f1)" \
+            '{version:$v,packages:{"win-x64":{url:$wu,sha256:$wh},"linux-x64":{url:$lu,sha256:$lh}}}' > packages/update.json
+          printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/update.pem"
+          openssl dgst -sha256 -sign "$RUNNER_TEMP/update.pem" -out packages/update.json.sig packages/update.json
+          rm "$RUNNER_TEMP/update.pem"
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
