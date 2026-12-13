@@ -1,8 +1,8 @@
-# Builds the packages users download, on Windows: one program file per system, with everything it needs inside, and its zip.
+# Builds the packages users download, on Windows: one program file per system, with everything it needs inside, and a copy named with the version.
 #
 #   powershell -File scripts/publish.ps1 [win-x64] [linux-x64] ...      (default: win-x64)
 #
-# The same as scripts/publish.sh. Output: bin/<system>/ and publish/RemoteControl-<version>-<system>.zip.
+# The same as scripts/publish.sh. Output: bin/<system>/ and publish/RemoteControl-<version>-<system>[.exe].
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Systems)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
@@ -16,13 +16,7 @@ foreach ($system in $Systems) {
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $system" }
     New-Item -ItemType Directory -Force (Join-Path 'bin' $system) | Out-Null
     Copy-Item -Force (Join-Path $out 'RemoteControl*') (Join-Path 'bin' $system)
-    $name = "RemoteControl-$version-$system"
-    $staging = Join-Path 'publish' $name
-    if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
-    Copy-Item -Recurse $out $staging
-    $zip = Join-Path 'publish' "$name.zip"
-    if (Test-Path $zip) { Remove-Item -Force $zip }
-    Compress-Archive -Path $staging -DestinationPath $zip
-    Remove-Item -Recurse -Force $staging
-    Write-Host "$system`: bin/$system and $zip"
+    $extension = if ($system -like 'win-*') { '.exe' } else { '' }
+    Copy-Item -Force (Join-Path $out "RemoteControl$extension") (Join-Path 'publish' "RemoteControl-$version-$system$extension")
+    Write-Host "$system`: bin/$system and publish/RemoteControl-$version-$system$extension"
 }

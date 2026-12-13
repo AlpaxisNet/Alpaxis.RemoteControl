@@ -13,7 +13,7 @@ internal static class AppUpdates
         if (!(manual || services.Options.Current.CheckForUpdates) || process is null || Path.GetFileNameWithoutExtension(process) != "RemoteControl") return;
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("RemoteControl");
-        var updater = new AppUpdater(http, Path.GetDirectoryName(process)!, Assembly.GetEntryAssembly()!.GetName().Version!, AppUpdater.CurrentSystem);
+        var updater = new AppUpdater(http, Path.GetDirectoryName(process)!, Path.GetFileName(process), Assembly.GetEntryAssembly()!.GetName().Version!, AppUpdater.CurrentSystem);
         UpdateOffer? offer;
         try { offer = await updater.CheckAsync(CancellationToken.None).ConfigureAwait(true); }
         catch (Exception exception)

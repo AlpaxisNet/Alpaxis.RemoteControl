@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,7 +8,7 @@ namespace RemoteControl.App.Tests;
 
 public sealed class UpdaterTests
 {
-    private const string Url = "https://github.com/AlpaxisNet/Alpaxis.RemoteControl/releases/download/v1.4.0/RemoteControl-1.4.0-win-x64.zip";
+    private const string Url = "https://github.com/AlpaxisNet/Alpaxis.RemoteControl/releases/download/v1.4.0/RemoteControl-1.4.0-win-x64.exe";
     private static readonly string Hash = new('a', 64);
 
     private static (byte[] Manifest, byte[] Signature, string Key) Sign(string json)
@@ -55,7 +54,7 @@ public sealed class UpdaterTests
     [Fact]
     public void APackageOutsideTheRepositoryReleasesIsRefused()
     {
-        var (manifest, signature, key) = Sign(Manifest("1.4.0", "https://example.com/RemoteControl.zip"));
+        var (manifest, signature, key) = Sign(Manifest("1.4.0", "https://example.com/RemoteControl.exe"));
         Assert.Null(AppUpdater.Parse(manifest, signature, new Version(1, 3, 9, 0), "win-x64", key));
     }
 
@@ -71,19 +70,10 @@ public sealed class UpdaterTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) });
     }
 
-    private static byte[] Package()
-    {
-        using var stream = new MemoryStream();
-        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
-        {
-            foreach ((string name, string text) in new[] { ("RemoteControl-1.4.0-win-x64/RemoteControl.exe", "new"), ("RemoteControl-1.4.0-win-x64/images/a.png", "icon") })
-                using (var writer = new StreamWriter(zip.CreateEntry(name).Open())) writer.Write(text);
-        }
-        return stream.ToArray();
-    }
+    private static byte[] Package() => System.Text.Encoding.UTF8.GetBytes("new");
 
     [Fact]
-    public async Task InstallingReplacesFilesAndKeepsTheOldOnes()
+    public async Task InstallingReplacesTheProgramAndKeepsTheOldOne()
     {
         string folder = Path.Combine(AppContext.BaseDirectory, "update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -91,10 +81,9 @@ public sealed class UpdaterTests
         {
             File.WriteAllText(Path.Combine(folder, "RemoteControl.exe"), "old");
             byte[] package = Package();
-            var updater = new AppUpdater(new HttpClient(new Serve(package)), folder, new Version(1, 3, 9, 0), "win-x64");
+            var updater = new AppUpdater(new HttpClient(new Serve(package)), folder, "RemoteControl.exe", new Version(1, 3, 9, 0), "win-x64");
             await updater.InstallAsync(new UpdateOffer(new Version(1, 4, 0), Url, Convert.ToHexString(SHA256.HashData(package))), CancellationToken.None);
             Assert.Equal("new", File.ReadAllText(Path.Combine(folder, "RemoteControl.exe")));
-            Assert.Equal("icon", File.ReadAllText(Path.Combine(folder, "images", "a.png")));
             Assert.Equal("old", File.ReadAllText(Path.Combine(folder, "update-previous", "RemoteControl.exe")));
             Assert.False(Directory.Exists(Path.Combine(folder, "update-staging")));
         }
@@ -109,7 +98,7 @@ public sealed class UpdaterTests
         try
         {
             File.WriteAllText(Path.Combine(folder, "RemoteControl.exe"), "old");
-            var updater = new AppUpdater(new HttpClient(new Serve(Package())), folder, new Version(1, 3, 9, 0), "win-x64");
+            var updater = new AppUpdater(new HttpClient(new Serve(Package())), folder, "RemoteControl.exe", new Version(1, 3, 9, 0), "win-x64");
             await Assert.ThrowsAsync<InvalidDataException>(() => updater.InstallAsync(new UpdateOffer(new Version(1, 4, 0), Url, Hash), CancellationToken.None));
             Assert.Equal("old", File.ReadAllText(Path.Combine(folder, "RemoteControl.exe")));
         }
