@@ -45,6 +45,26 @@ public sealed class EditorWindowTests
     }
 
     [AvaloniaFact]
+    public async Task A_script_the_server_never_sends_closes_the_window()
+    {
+        using TestSession test = Helpers.Session();
+        TimeSpan before = EditorWindow.NoReplyTimeout;
+        EditorWindow.NoReplyTimeout = TimeSpan.FromMilliseconds(50);
+        try
+        {
+            EditorWindow window = Helpers.OpenEditor(test, new ScriptRequest(ShellKind.Weapon, "Sword"));
+            Assert.True(window.IsAwaiting);
+            await Task.Delay(300);
+            TestUi.Settle();
+            Assert.Empty(Helpers.Editors(test));
+        }
+        finally
+        {
+            EditorWindow.NoReplyTimeout = before;
+        }
+    }
+
+    [AvaloniaFact]
     public async Task Saving_is_clean_only_after_the_text_went_out()
     {
         using TestSession test = Helpers.Session();

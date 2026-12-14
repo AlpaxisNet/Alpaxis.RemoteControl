@@ -39,6 +39,10 @@ internal sealed partial class EditorWindow : RcWindow
     private readonly StackPanel _bottomActions;
     private ExternalEditor? _external;
     private bool _awaiting;
+    private int _requestCount;
+
+    /// <summary>How long a requested script may stay unanswered before the window closes (the server sends nothing for a script the account may not open).</summary>
+    internal static TimeSpan NoReplyTimeout { get; set; } = TimeSpan.FromSeconds(8);
     private bool _loaded;
     private bool _saving;
     private bool _closeConfirmed;
@@ -216,7 +220,16 @@ internal sealed partial class EditorWindow : RcWindow
         }
         SetStatus("Loading...");
         string? error = await _target.RequestAsync(session).ConfigureAwait(true);
-        if (error is not null && _awaiting) SetStatus(error);
+        if (error is not null)
+        {
+            if (_awaiting) SetStatus(error);
+            return;
+        }
+        int request = ++_requestCount;
+        await Task.Delay(NoReplyTimeout).ConfigureAwait(true);
+        if (request != _requestCount || !_awaiting || _loaded || IsClosed) return;
+        _closeConfirmed = true;
+        Close();
     }
 
     /// <summary>The Apply button and Ctrl+S: sends the text; clean only when it went out on a live connection.</summary>
