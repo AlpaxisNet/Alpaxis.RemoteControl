@@ -68,9 +68,11 @@ public sealed class WholeFlagsTests
         {
             Assert.True(await session.RequestServerFlagsAsync().Within());
             await client.WaitForPacketAsync(ClientPacketId.ServerFlagsGet);
+            // The texts are handled in order: once the flags' event is raised, the client RC is known to be open.
+            Task<TextEventArgs> answered = Next<TextEventArgs>(h => session.ServerFlagsReceived += h, h => session.ServerFlagsReceived -= h);
             await FakeGameServer.SendServerTextAsync(client, "GraalEngine", "clientrc", "1");
             await FakeGameServer.SendServerTextAsync(client, "GraalEngine", "serverflags", "1");
-            await Eventually(() => session.ServerFlags.Length == 0);
+            await answered;
 
             string whole = "serverr.skills=" + LongValue;
             Assert.True(await session.UploadServerFlagsAsync("a=1\n" + whole + "\n").Within());

@@ -93,7 +93,7 @@ internal sealed class McpHttpEndpoint : IDisposable
             if (read == 0) return false;
             buffer.AddRange(one.AsSpan(0, read).ToArray());
             end = IndexOfHeaderEnd(buffer);
-            if (end < 0 && buffer.Count > MaximumHeaderBytes) { await RespondAsync(stream, 431, null, cancellationToken).ConfigureAwait(false); return false; }
+            if (end < 0 && buffer.Count > MaximumHeaderBytes) { await RespondAsync(stream, 431, null, cancellationToken, close: true).ConfigureAwait(false); return false; }
         }
         string[] head = Encoding.ASCII.GetString(buffer.GetRange(0, end).ToArray()).Split("\r\n");
         string[] request = head[0].Split(' ');
@@ -105,24 +105,24 @@ internal sealed class McpHttpEndpoint : IDisposable
         }
         if (!headers.TryGetValue("Host", out string? host) || host != "127.0.0.1:" + _port && host != "localhost:" + _port || headers.ContainsKey("Origin"))
         {
-            await RespondAsync(stream, 403, null, cancellationToken).ConfigureAwait(false);
+            await RespondAsync(stream, 403, null, cancellationToken, close: true).ConfigureAwait(false);
             return false;
         }
         byte[] offered = Encoding.UTF8.GetBytes(headers.GetValueOrDefault("Authorization") ?? "");
         byte[] expected = Encoding.UTF8.GetBytes("Bearer " + Encoding.UTF8.GetString(_token));
         if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(offered), SHA256.HashData(expected)))
         {
-            await RespondAsync(stream, 401, null, cancellationToken).ConfigureAwait(false);
+            await RespondAsync(stream, 401, null, cancellationToken, close: true).ConfigureAwait(false);
             return false;
         }
         if (request.Length < 2 || request[0] != "POST" || request[1] != "/mcp")
         {
-            await RespondAsync(stream, 405, null, cancellationToken).ConfigureAwait(false);
+            await RespondAsync(stream, 405, null, cancellationToken, close: true).ConfigureAwait(false);
             return false;
         }
         if (!headers.TryGetValue("Content-Length", out string? lengthText) || !int.TryParse(lengthText, out int length) || length < 0 || length > MaximumBodyBytes)
         {
-            await RespondAsync(stream, 411, null, cancellationToken).ConfigureAwait(false);
+            await RespondAsync(stream, 411, null, cancellationToken, close: true).ConfigureAwait(false);
             return false;
         }
         var body = new byte[length];
@@ -135,8 +135,9 @@ internal sealed class McpHttpEndpoint : IDisposable
             have += read;
         }
         string? response = await _handle(Encoding.UTF8.GetString(body)).ConfigureAwait(false);
-        await RespondAsync(stream, response is null ? 202 : 200, response, cancellationToken).ConfigureAwait(false);
-        return headers.GetValueOrDefault("Connection")?.Equals("close", StringComparison.OrdinalIgnoreCase) != true;
+        bool close = headers.GetValueOrDefault("Connection")?.Equals("close", StringComparison.OrdinalIgnoreCase) == true;
+        await RespondAsync(stream, response is null ? 202 : 200, response, cancellationToken, close).ConfigureAwait(false);
+        return !close;
     }
 
     private static int IndexOfHeaderEnd(List<byte> buffer)
@@ -148,11 +149,14 @@ internal sealed class McpHttpEndpoint : IDisposable
         return -1;
     }
 
-    private static async Task RespondAsync(NetworkStream stream, int status, string? body, CancellationToken cancellationToken)
+    /// <summary>Writes a response; <paramref name="close"/> says the connection ends after it, so that a client does not send its
+    /// next request on a connection the endpoint has closed.</summary>
+    private static async Task RespondAsync(NetworkStream stream, int status, string? body, CancellationToken cancellationToken, bool close = false)
     {
         byte[] payload = body is null ? [] : Encoding.UTF8.GetBytes(body);
         string reason = status switch { 200 => "OK", 202 => "Accepted", 401 => "Unauthorized", 403 => "Forbidden", 405 => "Method Not Allowed", 411 => "Length Required", _ => "Error" };
-        string head = $"HTTP/1.1 {status} {reason}\r\nContent-Length: {payload.Length}\r\n" + (body is null ? "" : "Content-Type: application/json\r\n") + "\r\n";
+        string head = $"HTTP/1.1 {status} {reason}\r\nContent-Length: {payload.Length}\r\n" + (body is null ? "" : "Content-Type: application/json\r\n")
+            + (close ? "Connection: close\r\n" : "") + "\r\n";
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head), cancellationToken).ConfigureAwait(false);
         if (payload.Length > 0) await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
         await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
