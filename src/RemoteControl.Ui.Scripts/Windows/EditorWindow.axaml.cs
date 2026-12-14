@@ -39,6 +39,10 @@ internal sealed partial class EditorWindow : RcWindow
     private readonly StackPanel _bottomActions;
     private ExternalEditor? _external;
     private bool _awaiting;
+    private int _requestCount;
+
+    /// <summary>How long a requested script may stay unanswered before the window closes (the server sends nothing for a script the account may not open).</summary>
+    internal static TimeSpan NoReplyTimeout { get; set; } = TimeSpan.FromSeconds(8);
     private bool _loaded;
     private bool _saving;
     private bool _closeConfirmed;
@@ -56,6 +60,7 @@ internal sealed partial class EditorWindow : RcWindow
         AvaloniaXamlLoader.Load(this);
         _context = context!;
         _target = target;
+        if (target.GivenText is null) { Opacity = 0; ShowActivated = false; ShowInTaskbar = false; }
         _scripts = ScriptsSession.For(_context);
         Title = target.BaseTitle + (_context.ServerName.Length == 0 ? string.Empty : target.ServerInParentheses ? " (" + _context.ServerName + ")" : " - " + _context.ServerName);
         (Width, Height) = target.Size;
@@ -118,7 +123,12 @@ internal sealed partial class EditorWindow : RcWindow
             EventHandler connected = (_, _) => UiSafe.Run(OnConnectionReady, "editor connected");
             session.NcConnected += connected;
             session.Connected += connected;
-            subscriptions.Add(new Unsubscriber(() => { session.NcConnected -= connected; session.Connected -= connected; }));
+            EventHandler<TextEventArgs> refused = (_, e) => UiSafe.Run(() => OnServerText(e.Text), "editor server text");
+            session.RcChatReceived += refused;
+            session.NcChatReceived += refused;
+            session.AdminMessageReceived += refused;
+            session.ServerTextReceived += refused;
+            subscriptions.Add(new Unsubscriber(() => { session.NcConnected -= connected; session.Connected -= connected; session.RcChatReceived -= refused; session.NcChatReceived -= refused; session.AdminMessageReceived -= refused; session.ServerTextReceived -= refused; }));
             if (!_firstBind) Dispatcher.UIThread.Post(() => UiSafe.Run(OnConnectionReady, "editor reconnected"));
             _firstBind = false;
             return new Unsubscriber(() => subscriptions.ForEach(item => item.Dispose()));
@@ -147,6 +157,9 @@ internal sealed partial class EditorWindow : RcWindow
 
     /// <summary>Whether the window waits for the server's text.</summary>
     public bool IsAwaiting => _awaiting;
+
+    /// <summary>Whether the window is still held back, waiting for the server's text before it appears.</summary>
+    internal bool IsUnseen => Opacity == 0 && !_loaded && !IsClosed;
 
     /// <summary>Whether the text arrived (or was given).</summary>
     public bool HasText => _loaded;
@@ -188,7 +201,11 @@ internal sealed partial class EditorWindow : RcWindow
         RestoreGeometry();
         if (_loaded || _awaiting) return;
         if (_target.GivenText is { } given) Load(given, null);
-        else UiSafe.Fire(RequestAsync, "request editor text");
+        else
+        {
+            Hide();
+            UiSafe.Fire(RequestAsync, "request editor text");
+        }
         _editor.FocusText();
     }
 
@@ -216,7 +233,17 @@ internal sealed partial class EditorWindow : RcWindow
         }
         SetStatus("Loading...");
         string? error = await _target.RequestAsync(session).ConfigureAwait(true);
-        if (error is not null && _awaiting) SetStatus(error);
+        if (error is not null)
+        {
+            if (_awaiting) SetStatus(error);
+            DiscardUnseen();
+            return;
+        }
+        int request = ++_requestCount;
+        await Task.Delay(NoReplyTimeout).ConfigureAwait(true);
+        if (request != _requestCount || !_awaiting || _loaded || IsClosed) return;
+        _closeConfirmed = true;
+        Close();
     }
 
     /// <summary>The Apply button and Ctrl+S: sends the text; clean only when it went out on a live connection.</summary>
@@ -287,6 +314,20 @@ internal sealed partial class EditorWindow : RcWindow
         else if (_status.Text == SaveOutcome.NcDown.Message || _status.Text == SaveOutcome.RcDown.Message) SetStatus("Connected again: press " + _target.ApplyLabel + " to save.");
     }
 
+    private void OnServerText(string text)
+    {
+        if (IsClosed || _loaded || !_awaiting || !text.Contains("No read rights", StringComparison.OrdinalIgnoreCase) || !text.Contains(_target.Name, StringComparison.OrdinalIgnoreCase)) return;
+        _closeConfirmed = true;
+        Close();
+    }
+
+    private void DiscardUnseen()
+    {
+        if (Opacity != 0 || _loaded || IsClosed) return;
+        _closeConfirmed = true;
+        Close();
+    }
+
     private void OnReceived(string text, string? image)
     {
         if (IsClosed) return;
@@ -319,6 +360,14 @@ internal sealed partial class EditorWindow : RcWindow
     private void Load(string text, string? image)
     {
         bool first = !_loaded;
+        if (first && Opacity == 0 && !IsClosed)
+        {
+            Opacity = 1;
+            ShowInTaskbar = true;
+            ShowActivated = true;
+            Show();
+            Activate();
+        }
         _awaiting = false;
         _loaded = true;
         HideInfo();

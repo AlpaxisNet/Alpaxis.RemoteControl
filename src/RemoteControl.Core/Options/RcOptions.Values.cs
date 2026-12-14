@@ -283,6 +283,13 @@ public sealed partial record RcOptions
     /// <summary>Allow read-only MCP tools. Key <c>mcpread</c>.</summary>
     public bool McpRead { get; init; } = true;
 
+    /// <summary>The loopback port of the MCP HTTP endpoint for clients that cannot open the pipe; 0 for none. Key <c>mcphttpport</c>.</summary>
+    public int McpHttpPort { get; init; }
+
+    /// <summary>The bearer token the MCP HTTP endpoint requires; the endpoint stays off while it is empty. Key <c>mcphttptoken</c>.</summary>
+    public string McpHttpToken { get => _mcpHttpToken; init => _mcpHttpToken = value ?? string.Empty; }
+    private readonly string _mcpHttpToken = "";
+
     /// <summary>Allow MCP file and script writes. Key <c>mcpwrite</c>.</summary>
     public bool McpWrite { get; init; } = false;
 
@@ -430,7 +437,9 @@ public sealed partial record RcOptions
         fields.Add(OptionField.Text("labelplayers", o => o.LabelPlayers, (o, v) => o with { LabelPlayers = v }));
         fields.Add(OptionField.Text("labelnpcserver", o => o.LabelNpcServer, (o, v) => o with { LabelNpcServer = v }));
         fields.Add(OptionField.Flag("mcpenabled", o => o.McpEnabled, (o, v) => o with { McpEnabled = v }));
-        fields.Add(OptionField.Flag("mcpread", o => o.McpRead, (o, v) => o with { McpRead = v }));
+        fields.Add(OptionField.Number("mcphttpport", o => o.McpHttpPort, (o, v) => o with { McpHttpPort = v }));
+        fields.Add(OptionField.Text("mcphttptoken", o => o.McpHttpToken, (o, v) => o with { McpHttpToken = v }));
+        fields.Add(OptionField.Flag("mcpread",o => o.McpRead, (o, v) => o with { McpRead = v }));
         fields.Add(OptionField.Flag("mcpwrite", o => o.McpWrite, (o, v) => o with { McpWrite = v }));
         fields.Add(OptionField.Flag("mcpadmin", o => o.McpAdmin, (o, v) => o with { McpAdmin = v }));
         fields.Add(OptionField.Flag("mcpserver", o => o.McpServer, (o, v) => o with { McpServer = v }));

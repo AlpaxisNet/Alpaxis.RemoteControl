@@ -262,7 +262,20 @@
             <TextBlock Name="McpFolders" Classes="label" TextWrapping="Wrap" />
             <TextBlock Classes="label" Text="Stdio client launch command:" />
             <TextBox Name="McpLaunch" IsReadOnly="True" />
-            <TextBlock Classes="label" TextWrapping="Wrap" Text="Stdio is local process-to-process communication; RC does not open a TCP listener." />
+            <TextBlock Classes="label" TextWrapping="Wrap" Text="Stdio is local process-to-process communication; RC opens no TCP listener unless the HTTP port below is set." />
+            <Grid Classes="form" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+              <TextBlock Classes="label" Text="HTTP port (0 = off):" />
+              <NumericUpDown Grid.Column="1" Name="mcphttpport" Minimum="0" Maximum="65535" Increment="1" FormatString="0" Width="160" HorizontalAlignment="Left" />
+              <TextBlock Classes="label" Grid.Row="1" Text="HTTP bearer token:" />
+              <TextBox Grid.Row="1" Grid.Column="1" Name="mcphttptoken" IsReadOnly="True" />
+            </Grid>
+            <WrapPanel ItemSpacing="6" LineSpacing="6">
+              <Button Name="RandomPort" Content="Random port" />
+              <Button Name="GenerateToken" Content="Generate new token" />
+              <Button Name="CopyToken" Content="Copy token" />
+              <Button Name="CopyConnection" Content="Copy connection info" />
+            </WrapPanel>
+            <TextBlock Classes="label" TextWrapping="Wrap" Text="For clients that cannot start RemoteControl --mcp (a sandboxed one): they POST to http://127.0.0.1:PORT/mcp with the header Authorization: Bearer TOKEN. Only this computer can connect, and only with the token." />
             <StackPanel Orientation="Horizontal" Spacing="6">
               <Button Name="ViewAudit" Content="View audit log" />
               <Button Name="ClearAudit" Content="Clear audit log" />
