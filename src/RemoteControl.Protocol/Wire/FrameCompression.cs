@@ -15,8 +15,11 @@ internal static class FrameCompression
     /// <summary>Type byte 0x06: bzip2.</summary>
     public const byte Bzip2 = 0x06;
 
-    /// <summary>The most a frame may inflate to (a zip bomb or garbage cannot claim more memory).</summary>
-    public const int MaxDecompressedSize = 32 * 1024 * 1024;
+    /// <summary>
+    /// The most a frame may inflate to (a zip bomb or garbage cannot claim more memory): 128 MiB, twice the largest frame a server
+    /// may send (<see cref="Frames.MaxFrameBody"/>).
+    /// </summary>
+    public const int MaxDecompressedSize = 128 * 1024 * 1024;
 
     /// <summary>Compresses with zlib (RFC 1950, default level as miniz's <c>mz_compress</c>).</summary>
     public static byte[] ZlibCompress(ReadOnlySpan<byte> data)

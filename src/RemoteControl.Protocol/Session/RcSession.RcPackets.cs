@@ -14,6 +14,24 @@ public sealed partial class RcSession
     private List<SimpleServerEntry> _gameServers = new();
     private readonly PendingRequests<string> _pendingBanAccounts = new();
     private bool _clientRcRequested;
+
+    /// <summary>
+    /// Whether the server answered the client RC request with 1: it then answers the client RC's texts, among them the whole server
+    /// flags and a player's whole flags, which its packets give cut to 223 bytes (one length byte each).
+    /// </summary>
+    private bool _clientRcOpen;
+
+    /// <summary>
+    /// How many classic server-flag lists (PLO_RC_SERVERFLAGSGET) to drop: each request asks for the whole text first, and a server
+    /// that answered it sends the classic list right behind it, cut; only the whole one is raised.
+    /// </summary>
+    private int _classicServerFlagsToSkip;
+
+    /// <summary>
+    /// A player's whole flags (account and lines) from the text answer that comes right before the attributes it belongs to; taken by
+    /// the next attributes packet, which uses them when the account matches.
+    /// </summary>
+    private (string Account, List<string> Flags)? _wholePlayerFlags;
     private string _serverOptions = string.Empty;
     private string _serverFlags = string.Empty;
     private string _folderConfig = string.Empty;
@@ -481,12 +499,28 @@ public sealed partial class RcSession
     private void HandlePlayerAttributes(byte[] payload)
     {
         PlayerAttributes? attributes = PlayerAttributes.Decode(payload);
+        var whole = _wholePlayerFlags;
+        _wholePlayerFlags = null;
         if (attributes is null) return;
+        if (whole is { } flags && string.Equals(flags.Account, attributes.Account, StringComparison.OrdinalIgnoreCase))
+        {
+            // The packet gives every flag cut to 223 bytes; the text that came right before it has them whole.
+            attributes.Flags.Clear();
+            attributes.Flags.AddRange(flags.Flags);
+        }
+
         Raise(PlayerAttributesReceived, new PlayerAttributesEventArgs(attributes, PlayerAttributesText.Format(attributes)));
     }
 
     private void HandleServerFlags(PacketReader reader)
     {
+        if (_classicServerFlagsToSkip > 0)
+        {
+            // The cut list behind the whole text of the same request.
+            _classicServerFlagsToSkip--;
+            return;
+        }
+
         if (!reader.TryReadGShort(out int count)) return;
         var flags = new System.Text.StringBuilder();
         for (int index = 0; index < count && !reader.AtEnd; index++)
@@ -541,10 +575,20 @@ public sealed partial class RcSession
                 case "clientrc":
                     // The answer to OpenClientRcNow: 1, or 0 and the reason. An Alpaxis server from before 2026-11-19 then leaves the
                     // ban texts unanswered; a newer one answers them to an RC program in any case. Say once what was refused.
+                    _clientRcOpen = parts.Count >= 3 && parts[2] == "1";
                     if (parts.Count >= 3 && parts[2] == "0") Refuse("The server refused the client RC" + (parts.Count > 3 && parts[3].Length > 0 ? ": " + parts[3] : string.Empty) + ". An older Alpaxis server answers ban requests only with it.");
                     break;
                 case "missingfiles":
                     HandleMissingFilesText(parts);
+                    break;
+                case "serverflags" when parts.Count >= 3:
+                    // The whole server flags (a client RC's answer); the classic list that follows is dropped.
+                    _serverFlags = string.Concat(parts.Skip(3).Where(line => line.Length > 0).Select(line => line + "\n"));
+                    _classicServerFlagsToSkip++;
+                    Raise(ServerFlagsReceived, new TextEventArgs(_serverFlags));
+                    break;
+                case "playerflags" when parts.Count >= 3:
+                    _wholePlayerFlags = (parts[2], parts.Skip(3).Where(line => line.Length > 0).ToList());
                     break;
                 case "pmserverplayers" when parts.Count >= 3:
                     Raise(PmServerPlayersReceived, new PmServerPlayersEventArgs(parts[2], string.Join('\n', parts.Skip(3))));

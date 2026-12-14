@@ -8,6 +8,9 @@ public sealed partial class RcSession
     /// <summary>Files up to this size go in one raw block; larger files go as a large-file transfer in pieces of this size.</summary>
     internal const int UploadChunkSize = 32000;
 
+    /// <summary>The largest file a large-file download may gather in memory: 256 MiB.</summary>
+    private const long MaxLargeDownloadBytes = 256L * 1024 * 1024;
+
     private static readonly TimeSpan ListingRequestLifetime = TimeSpan.FromMinutes(1);
 
     private readonly Queue<RcFileBrowser> _startOwners = new();
@@ -287,7 +290,7 @@ public sealed partial class RcSession
         Download? large = FindDownload(name, large: true);
         if (large is not null)
         {
-            if (large.Buffer!.Length + content.Length > FrameCompression.MaxDecompressedSize * 8L)
+            if (large.Buffer!.Length + content.Length > MaxLargeDownloadBytes)
             {
                 FailDownload(large, "The file is too large.", raise: true);
                 return;

@@ -149,7 +149,7 @@ public sealed class FramedConnectionExtendedFrameTests
 
     [Theory]
     [InlineData("FFFF00000000", "a length of 0 bytes")]
-    [InlineData("FFFF00800001", "a length of 8388609 bytes")]
+    [InlineData("FFFF04000001", "a length of 67108865 bytes")]
     [InlineData("FFFFFFFFFFFF", "a length of 4294967295 bytes")]
     public async Task An_extended_header_with_an_impossible_length_ends_the_connection(string header, string expected)
     {

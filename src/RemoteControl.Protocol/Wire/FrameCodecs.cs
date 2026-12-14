@@ -29,8 +29,16 @@ internal interface IFrameCodec
 /// <summary>Frame helpers shared by the codecs.</summary>
 internal static class Frames
 {
-    /// <summary>The largest frame body a client sends; the game server accepts the extended length header up to this size.</summary>
-    public const int MaxClientBody = MaxFrameBody;
+    /// <summary>
+    /// The largest frame body this program sends to a game server: 32 MiB, what an Alpaxis game server accepts from a Remote Control or
+    /// an NPC-Control once its login is through (a world's scripts are often hundreds of long classes and weapons, each saved in one
+    /// packet). Before the login, and on an Alpaxis server from before 2026-12-14, the server takes 8 MiB and closes the connection
+    /// on a longer frame.
+    /// </summary>
+    public const int MaxClientBody = 32 * 1024 * 1024;
+
+    /// <summary>The largest frame body this program sends to a list server: 8 MiB, what the Alpaxis hub accepts.</summary>
+    public const int MaxListServerBody = 8 * 1024 * 1024;
 
     /// <summary>
     /// The 16-bit length that announces an extended header: a frame whose body is 65,535 bytes or more is written as
@@ -38,14 +46,22 @@ internal static class Frames
     /// </summary>
     public const int ExtendedMarker = 0xFFFF;
 
-    /// <summary>The largest frame body a server may send; a longer announced length is a protocol error and ends the connection.</summary>
-    public const int MaxFrameBody = 8 * 1024 * 1024;
+    /// <summary>
+    /// The largest frame body a server may send: 64 MiB (a game server's NC sends a class, an NPC's flags or a big folder listing in
+    /// one packet, and sets no limit of its own). A longer announced length is a protocol error and ends the connection.
+    /// </summary>
+    public const int MaxFrameBody = 64 * 1024 * 1024;
 
     /// <summary>
-    /// The most plaintext a zlib frame may carry: the Alpaxis server inflates a zlib frame into a fixed 200 KiB buffer and silently
-    /// drops the rest.
+    /// The most one packet this program sends may unpack to on the server: 64 MiB, what an Alpaxis game server unpacks for a logged-in
+    /// Remote Control or NPC-Control (16 MiB before the login and on a server from before 2026-12-14). Until 2026-12-14 this was
+    /// 204,800 bytes for zlib, the buffer an Alpaxis server inflated into until 2026-11-22: the NC, whose frames are all zlib, could
+    /// not save a class, weapon or NPC script of more than 200 KB.
     /// </summary>
-    public const int MaxZlibPlaintext = 204800;
+    public const int MaxClientPlaintext = 64 * 1024 * 1024;
+
+    /// <summary>The most one packet this program sends may unpack to on a list server: 16 MiB, what the Alpaxis hub unpacks.</summary>
+    public const int MaxListServerPlaintext = 16 * 1024 * 1024;
 
     /// <summary>
     /// Prefixes a body with its length: big-endian 16 bits, or for a body of 65,535 bytes or more the extended header
@@ -97,10 +113,10 @@ internal static class Frames
     }
 
     /// <summary>Prepares a bare zlib frame (no type byte, no encryption).</summary>
-    public static PreparedFrame PreparePlainZlib(byte[] plaintext, int maxBody = MaxClientBody)
+    public static PreparedFrame PreparePlainZlib(byte[] plaintext, int maxBody = MaxClientBody, int maxPlaintext = MaxClientPlaintext)
     {
-        if (plaintext.Length > MaxZlibPlaintext)
-            throw new PacketTooLongException($"A packet of {plaintext.Length} bytes is larger than the server can inflate; it was not sent.");
+        if (plaintext.Length > maxPlaintext)
+            throw new PacketTooLongException($"A packet of {plaintext.Length} bytes is larger than the {maxPlaintext} bytes the server unpacks; it was not sent.");
         byte[] data = FrameCompression.ZlibCompress(plaintext);
         if (data.Length > maxBody)
             throw new PacketTooLongException($"A frame of {data.Length} compressed bytes is larger than the {maxBody} bytes the server can read.");
@@ -113,8 +129,8 @@ internal static class Frames
         var choice = FrameCompression.ChooseForGameFrame(plaintext, maxBody - 1)
                      ?? throw new PacketTooLongException(
                          $"A packet of {plaintext.Length} bytes does not fit in one frame, even compressed; it was not sent.");
-        if (choice.Type == FrameCompression.Zlib && plaintext.Length > MaxZlibPlaintext)
-            throw new PacketTooLongException($"A packet of {plaintext.Length} bytes is larger than the server can inflate; it was not sent.");
+        if (choice.Type != FrameCompression.None && plaintext.Length > MaxClientPlaintext)
+            throw new PacketTooLongException($"A packet of {plaintext.Length} bytes is larger than the {MaxClientPlaintext} bytes the server unpacks; it was not sent.");
         return new PreparedFrame(choice.Type, choice.Body);
     }
 
@@ -204,15 +220,16 @@ internal sealed class ListServerClientCodec : IFrameCodec
 
     public PreparedFrame Prepare(byte[] plaintext, bool plain)
     {
-        if (plain) return Frames.PreparePlainZlib(plaintext);
+        if (plain) return Frames.PreparePlainZlib(plaintext, Frames.MaxListServerBody, Frames.MaxListServerPlaintext);
+        if (plaintext.Length > Frames.MaxListServerPlaintext) throw new PacketTooLongException("The list-server packet is too large.");
         PreparedFrame frame = plaintext.Length > 40
             ? new PreparedFrame(FrameCompression.Zlib, FrameCompression.ZlibCompress(plaintext))
             : new PreparedFrame(FrameCompression.None, (byte[])plaintext.Clone());
-        if (frame.Data.Length + 1 > Frames.MaxClientBody) throw new PacketTooLongException("The list-server packet is too large.");
+        if (frame.Data.Length + 1 > Frames.MaxListServerBody) throw new PacketTooLongException("The list-server packet is too large.");
         return frame;
     }
 
-    public byte[] Seal(PreparedFrame frame) => Frames.Seal(frame, _out);
+    public byte[] Seal(PreparedFrame frame) => Frames.Seal(frame, _out, Frames.MaxListServerBody);
 
     public bool TryDecode(byte[] body, out byte[] plaintext) => Frames.TryDecodeGen5(body, _in, out plaintext);
 }

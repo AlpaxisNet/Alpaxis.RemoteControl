@@ -9,7 +9,7 @@ namespace RemoteControl.Protocol.Wire;
 internal sealed class PacketSplitter
 {
     /// <summary>The longest packet or raw block accepted; anything longer is dropped.</summary>
-    public const int MaxPacketSize = 8 * 1024 * 1024;
+    public const int MaxPacketSize = 64 * 1024 * 1024;
 
     private readonly List<byte> _pending = new();
     private readonly byte _rawDataByte;
