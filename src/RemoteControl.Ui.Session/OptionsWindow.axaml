@@ -269,12 +269,12 @@
               <TextBlock Classes="label" Grid.Row="1" Text="HTTP bearer token:" />
               <TextBox Grid.Row="1" Grid.Column="1" Name="mcphttptoken" IsReadOnly="True" />
             </Grid>
-            <StackPanel Orientation="Horizontal" Spacing="6">
+            <WrapPanel ItemSpacing="6" LineSpacing="6">
               <Button Name="RandomPort" Content="Random port" />
               <Button Name="GenerateToken" Content="Generate new token" />
               <Button Name="CopyToken" Content="Copy token" />
               <Button Name="CopyConnection" Content="Copy connection info" />
-            </StackPanel>
+            </WrapPanel>
             <TextBlock Classes="label" TextWrapping="Wrap" Text="For clients that cannot start RemoteControl --mcp (a sandboxed one): they POST to http://127.0.0.1:PORT/mcp with the header Authorization: Bearer TOKEN. Only this computer can connect, and only with the token." />
             <StackPanel Orientation="Horizontal" Spacing="6">
               <Button Name="ViewAudit" Content="View audit log" />
