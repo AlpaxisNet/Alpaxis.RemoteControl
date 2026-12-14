@@ -58,6 +58,8 @@ internal sealed partial class ListServerSettingsWindow : RcWindow
         foreach (string id in ThemeOrder) Themes.Add(new ThemeChoice(id, ThemeManager.DisplayName(id)));
         ThemeCombo.ItemsSource = Themes;
         SelectTheme(services.Options.Current.Theme);
+        StaffServersCheck.IsChecked = services.Options.Current.ShowStaffServers;
+        StaffServersCheck.IsCheckedChanged += UiSafe.Handler<RoutedEventArgs>((_, _) => { if (!_updating) _services.Options.Update(options => options with { ShowStaffServers = StaffServersCheck.IsChecked == true }, this); }, "RcSettings.StaffServers");
 
         NewProfileButton.Click += UiSafe.Handler<RoutedEventArgs>((_, _) => NewProfile(), "RcSettings.New");
         DeleteProfileButton.Click += UiSafe.Handler<RoutedEventArgs>((_, _) => DeleteSelected(), "RcSettings.Delete");
@@ -76,6 +78,7 @@ internal sealed partial class ListServerSettingsWindow : RcWindow
         Listen<OptionsChangedEventArgs>(h => services.Options.Changed += h, h => services.Options.Changed -= h, (_, e) =>
         {
             if (e.Contains(OptionKeys.Theme)) SelectTheme(e.Current.Theme);
+            if (e.Contains("showstaffservers")) StaffServersCheck.IsChecked = e.Current.ShowStaffServers;
         }, "RcSettings.OptionsChanged");
 
         Reload(controller.CurrentProfile.Name);
