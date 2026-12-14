@@ -126,6 +126,9 @@ internal static class Frames
     /// <summary>Prepares a Gen5 frame body.</summary>
     public static PreparedFrame PrepareGen5(byte[] plaintext, int maxBody = MaxClientBody)
     {
+        // Too large for the server both compressed and as it is: refused before compressing it, which takes a minute at 64 MiB.
+        if (plaintext.Length > MaxClientPlaintext && plaintext.Length > maxBody - 1)
+            throw new PacketTooLongException($"A packet of {plaintext.Length} bytes is larger than the {MaxClientPlaintext} bytes the server unpacks; it was not sent.");
         var choice = FrameCompression.ChooseForGameFrame(plaintext, maxBody - 1)
                      ?? throw new PacketTooLongException(
                          $"A packet of {plaintext.Length} bytes does not fit in one frame, even compressed; it was not sent.");

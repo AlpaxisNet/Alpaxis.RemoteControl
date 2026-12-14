@@ -163,6 +163,9 @@ public sealed class FakeNcServer : LoopbackServer
         if (RejectLoginWith is not null)
         {
             await connection.SendTextAsync(ServerPacketId.DisconnectMessage, RejectLoginWith).ConfigureAwait(false);
+            // The client hangs up when it reads the message. Closing first may reset the connection before the message is read
+            // (Windows drops what was not read yet), and the client would see "Connection lost" instead.
+            await connection.WaitForCloseAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
             connection.Close();
             return;
         }
