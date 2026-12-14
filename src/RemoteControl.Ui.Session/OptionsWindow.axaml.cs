@@ -242,6 +242,13 @@ internal sealed partial class OptionsWindow : RcWindow
         {
             if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(Current.McpHttpToken).ConfigureAwait(true);
         }, "Options.CopyToken");
+        CopyConnection.Click += UiSafe.Handler<RoutedEventArgs>(async (_, _) =>
+        {
+            RcOptions options = Current;
+            if (options.McpHttpPort <= 0 || options.McpHttpToken.Length == 0 || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+            string url = "http://127.0.0.1:" + options.McpHttpPort.ToString(CultureInfo.InvariantCulture) + "/mcp";
+            await clipboard.SetTextAsync("MCP server: " + url + Environment.NewLine + "Header: Authorization: Bearer " + options.McpHttpToken + Environment.NewLine + "Claude Code: claude mcp add --scope user --transport http rc " + url + " --header \"Authorization: Bearer " + options.McpHttpToken + "\"").ConfigureAwait(true);
+        }, "Options.CopyConnection");
         BrowseDownload.Click += Browse(async () => await FilePickers.PickFolderAsync(this, "Download folder", Existing(_context.App.Paths.DownloadDirectory(Current))).ConfigureAwait(true), downloadfolder, OptionKeys.DownloadFolder);
         BrowseWorkspace.Click += Browse(async () => await FilePickers.PickFolderAsync(this, "External editor workspace", Existing(_context.App.Paths.ExternalEditorDirectory(Current))).ConfigureAwait(true), externaleditorworkspace, OptionKeys.ExternalEditorWorkspace);
         BrowseEditor.Click += Browse(async () => await FilePickers.OpenFileAsync(this, "External editor executable").ConfigureAwait(true), externaleditorcommand, OptionKeys.ExternalEditorCommand);

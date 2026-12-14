@@ -273,6 +273,7 @@
               <Button Name="RandomPort" Content="Random port" />
               <Button Name="GenerateToken" Content="Generate new token" />
               <Button Name="CopyToken" Content="Copy token" />
+              <Button Name="CopyConnection" Content="Copy connection info" />
             </StackPanel>
             <TextBlock Classes="label" TextWrapping="Wrap" Text="For clients that cannot start RemoteControl --mcp (a sandboxed one): they POST to http://127.0.0.1:PORT/mcp with the header Authorization: Bearer TOKEN. Only this computer can connect, and only with the token." />
             <StackPanel Orientation="Horizontal" Spacing="6">
