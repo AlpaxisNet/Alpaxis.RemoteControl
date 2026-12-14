@@ -38,11 +38,13 @@ internal sealed class McpBridgeController : IDisposable
             Transport = transport ?? new McpTransportOptions(),
             Log = services.Log,
             DeniedNote = deniedNote,
+            HttpPort = services.Options.Current.McpHttpPort,
+            HttpToken = services.Options.Current.McpHttpToken,
         };
         _optionsChanged = (_, e) =>
         {
-            if (e.Previous.McpEnabled == e.Current.McpEnabled) return;
-            UiDispatch.Post(Apply, "MCP option");
+            if (e.Previous.McpEnabled == e.Current.McpEnabled && e.Previous.McpHttpPort == e.Current.McpHttpPort && e.Previous.McpHttpToken == e.Current.McpHttpToken) return;
+            UiDispatch.Post(() => { if (_bridge is not null && (e.Previous.McpHttpPort != e.Current.McpHttpPort || e.Previous.McpHttpToken != e.Current.McpHttpToken)) Stop(); Apply(); }, "MCP option");
         };
         _services.Options.Changed += _optionsChanged;
         Apply();
@@ -56,6 +58,11 @@ internal sealed class McpBridgeController : IDisposable
     {
         if (_disposed) return;
         bool enabled = _services.Options.Current.McpEnabled;
+        if (enabled && _services.Options.Current is { McpHttpPort: > 0, McpHttpToken.Length: 0 })
+        {
+            string token = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            _services.Options.Update(options => options.McpHttpToken.Length == 0 ? options with { McpHttpToken = token } : options, this);
+        }
         if (enabled && _bridge is null)
         {
             var bridge = new McpBridge(_createOptions());

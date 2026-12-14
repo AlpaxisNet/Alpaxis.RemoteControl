@@ -56,6 +56,12 @@ public sealed record McpBridgeOptions
     /// approval questions ..."); empty when the user is asked.
     /// </summary>
     public string? DeniedNote { get; init; }
+
+    /// <summary>The loopback port of the HTTP endpoint (for clients that cannot open the pipe); 0 for none.</summary>
+    public int HttpPort { get; init; }
+
+    /// <summary>The bearer token the HTTP endpoint requires; the endpoint stays off while it is empty.</summary>
+    public string HttpToken { get; init; } = "";
 }
 
 /// <summary>
@@ -82,6 +88,7 @@ public sealed class McpBridge : IAsyncDisposable, IDisposable
     private readonly HashSet<Task> _tasks = new();
     private readonly SemaphoreSlim _auditGate = new(1, 1);
     private Socket? _listener;
+    private McpHttpEndpoint? _http;
     private string? _socketPath;
     private Task _acceptTask = Task.CompletedTask;
     private bool _started;
@@ -125,6 +132,11 @@ public sealed class McpBridge : IAsyncDisposable, IDisposable
                 {
                     _listener = ListenSocket();
                     _acceptTask = Task.Run(() => AcceptSocketsAsync(_listener, _stop.Token));
+                }
+                if (_options.HttpPort > 0 && _options.HttpToken.Length > 0)
+                {
+                    _http = new McpHttpEndpoint(HandleAsync, _options.HttpPort, _options.HttpToken, _log);
+                    _http.Start();
                 }
                 _started = true;
                 return McpActionResult.Ok;
@@ -170,6 +182,7 @@ public sealed class McpBridge : IAsyncDisposable, IDisposable
                 _disposed = true;
                 try { _stop.Cancel(); } catch (AggregateException exception) { _log.Warn("Stopping the MCP bridge failed", exception); }
                 _listener?.Dispose();
+                _http?.Dispose();
                 foreach (Stream client in _clients) client.Dispose();
                 _clients.Clear();
                 if (_socketPath is not null)
