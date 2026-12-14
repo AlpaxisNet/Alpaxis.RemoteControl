@@ -63,7 +63,7 @@
               <CheckBox Name="notificationsounds" Content="Play sounds for alerts and PMs" />
               <CheckBox Name="separatefindresults" Content="Separate find results tabs" />
               <CheckBox Name="checkforupdates" Content="Check for updates at start" />
-              <CheckBox Name="showstaffservers" Content="Show staff-only servers in the server list" />
+              <CheckBox Name="showstaffservers" Content="Show staff servers" />
               <CheckBox Name="afkenabled" Content="Set nickname to Away when inactive" />
               <CheckBox Name="modernfilebrowser" Content="Modern File Browser" />
               <CheckBox Name="filebrowserhoverpreview" Content="File Browser hover previews" />
