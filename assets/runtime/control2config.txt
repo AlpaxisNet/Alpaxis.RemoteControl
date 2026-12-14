@@ -10,6 +10,7 @@ globalhotkey=
 logrcchat=false
 separatefindresults=true
 checkforupdates=true
+showstaffservers=true
 chatlogfile=logs/log.txt
 downloadfolder=Downloads
 externaleditorworkspace=ExternalEditor

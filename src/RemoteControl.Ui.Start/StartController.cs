@@ -98,6 +98,8 @@ public sealed class StartController : IDisposable
     }
 
     /// <summary>How long a list-server login may take (shorter in tests).</summary>
+    internal bool ShowStaffServers => _services.Options.Current.ShowStaffServers;
+
     internal TimeSpan ListServerTimeout { get; set; } = ListServerClient.DefaultTimeout;
 
     /// <summary>The login window (created on first use, kept until <see cref="Dispose"/>).</summary>

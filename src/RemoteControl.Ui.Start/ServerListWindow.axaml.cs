@@ -267,7 +267,7 @@ internal sealed partial class ServerListWindow : RcWindow
         _loginCancel = cancel;
         try
         {
-            result = await ListServerClient.LoginAsync(login.Profile.Host, login.Profile.Port, login.Account, login.Password, _controller.ListServerTimeout, cancel.Token);
+            result = await ListServerClient.LoginAsync(login.Profile.Host, login.Profile.Port, login.Account, login.Password, _controller.ListServerTimeout, cancel.Token, _controller.ShowStaffServers);
         }
         catch (OperationCanceledException)
         {

@@ -43,6 +43,9 @@ public sealed partial record RcOptions
     /// <summary>Look for a newer release at start. Key <c>checkforupdates</c>.</summary>
     public bool CheckForUpdates { get; init; } = true;
 
+    /// <summary>Ask the list server for the staff-only servers the account is not staff on. Key <c>showstaffservers</c>.</summary>
+    public bool ShowStaffServers { get; init; } = true;
+
     /// <summary>The RC chat log file; a relative path is resolved by <see cref="AppPaths.ResolveUserPath"/>. Key <c>chatlogfile</c>.</summary>
     public string ChatLogFile { get => _chatLogFile; init => _chatLogFile = value ?? string.Empty; }
     private readonly string _chatLogFile = "logs/log.txt";
@@ -368,6 +371,7 @@ public sealed partial record RcOptions
         fields.Add(OptionField.Flag("logrcchat", o => o.LogRcChat, (o, v) => o with { LogRcChat = v }));
         fields.Add(OptionField.Flag("separatefindresults", o => o.SeparateFindResults, (o, v) => o with { SeparateFindResults = v }));
         fields.Add(OptionField.Flag("checkforupdates", o => o.CheckForUpdates, (o, v) => o with { CheckForUpdates = v }));
+        fields.Add(OptionField.Flag("showstaffservers", o => o.ShowStaffServers, (o, v) => o with { ShowStaffServers = v }));
         fields.Add(OptionField.Text("chatlogfile", o => o.ChatLogFile, (o, v) => o with { ChatLogFile = v }));
         fields.Add(OptionField.Text("downloadfolder", o => o.DownloadFolder, (o, v) => o with { DownloadFolder = v }));
         fields.Add(OptionField.Text("externaleditorworkspace", o => o.ExternalEditorWorkspace, (o, v) => o with { ExternalEditorWorkspace = v }));
