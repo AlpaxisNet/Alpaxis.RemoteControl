@@ -229,7 +229,15 @@ internal sealed partial class OptionsWindow : RcWindow
         ResetApprovals.Click += UiSafe.Handler<RoutedEventArgs>((_, _) =>
             Update(options => options with { McpApproveWeapon = false, McpApproveClass = false, McpApproveNpc = false }), "Options.ResetApprovals");
         GenerateToken.Click += UiSafe.Handler<RoutedEventArgs>((_, _) =>
-            Update(options => options with { McpHttpToken = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)) }), "Options.GenerateToken");
+        {
+            Update(options => options with { McpHttpToken = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)) });
+            Load();
+        }, "Options.GenerateToken");
+        RandomPort.Click += UiSafe.Handler<RoutedEventArgs>((_, _) =>
+        {
+            Update(options => options with { McpHttpPort = System.Security.Cryptography.RandomNumberGenerator.GetInt32(20000, 60000) });
+            Load();
+        }, "Options.RandomPort");
         CopyToken.Click += UiSafe.Handler<RoutedEventArgs>(async (_, _) =>
         {
             if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(Current.McpHttpToken).ConfigureAwait(true);
