@@ -64,6 +64,7 @@ internal sealed class ScriptsSession : IScriptEditors
     public static Window? Open(SessionContext context, EditorTarget target)
     {
         For(context);
+        if (context.Windows.Find(target.Key) is EditorWindow { IsUnseen: true } pending) return pending;
         return context.Windows.ShowSingle(target.Key, () => new EditorWindow(context, target));
     }
 
