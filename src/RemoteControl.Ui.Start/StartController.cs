@@ -98,7 +98,7 @@ public sealed class StartController : IDisposable
     }
 
     /// <summary>How long a list-server login may take (shorter in tests).</summary>
-    internal bool ShowStaffServers => _services.Options.Current.ShowStaffServers;
+    internal bool StaffServersOnly => _services.Options.Current.StaffServersOnly;
 
     internal TimeSpan ListServerTimeout { get; set; } = ListServerClient.DefaultTimeout;
 
