@@ -22,6 +22,7 @@
         </StackPanel>
       </Button>
     </Grid>
+    <CheckBox x:Name="StaffServersCheck" DockPanel.Dock="Bottom" Margin="6,3,6,0" Content="(Listserver) Show staff only" />
     <HeaderedContentControl Classes="frame" Header="Saved list servers" Margin="6,0,6,0" Padding="6">
       <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="5">
         <TextBlock Grid.ColumnSpan="2" Text="Saved profile:" />

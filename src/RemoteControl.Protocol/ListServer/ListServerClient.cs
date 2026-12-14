@@ -100,10 +100,11 @@ public static class ListServerClient
     /// <param name="password">The password.</param>
     /// <param name="timeout">How long the whole exchange may take; <see cref="DefaultTimeout"/> when <c>null</c>.</param>
     /// <param name="cancellationToken">Cancels the login.</param>
+    /// <param name="staffOnly">The flag after the password: whether the list server sends only the servers the account is staff on.</param>
     /// <returns>The result; failures are reported in it, not thrown (except cancellation by <paramref name="cancellationToken"/>).</returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static async Task<ListServerResult> LoginAsync(string host, int port, string account, string password, TimeSpan? timeout = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool staffOnly = false)
     {
         TimeSpan limit = timeout ?? DefaultTimeout;
         if (RcText.ByteCount(account) > GEncoding.MaxGStringLength || RcText.ByteCount(password) > GEncoding.MaxGStringLength)
@@ -142,7 +143,7 @@ public static class ListServerClient
             connection.Start();
 
             byte[] edition = new PacketWriter().WriteGByte(7).WriteGByte(ListServerClientCodec.Key).WriteText("G3D30123").WriteText("rc2").ToArray();
-            byte[] login = new PacketWriter().WriteGString(account).WriteGString(password).ToArray();
+            byte[] login = new PacketWriter().WriteGString(account).WriteGString(password).WriteGByte(staffOnly ? 1 : 0).ToArray();
             SendOutcome editionSent = await connection.SendAsync(new[] { PlainPacket(edition) }, plainFirst: true).ConfigureAwait(false);
             if (!editionSent.Success) return Failure("Failed to send edition packet");
             SendOutcome loginSent = await connection.SendAsync(new[] { Frames.Packet(1, login) }).ConfigureAwait(false);
