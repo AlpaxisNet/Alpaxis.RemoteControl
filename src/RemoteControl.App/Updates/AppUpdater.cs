@@ -11,7 +11,7 @@ namespace RemoteControl.App.Updates;
 internal sealed record UpdateOffer(Version Version, string Url, string Sha256);
 
 /// <summary>Reads the signed <c>update.json</c> of the latest release, and replaces the program file with the one it names.</summary>
-internal sealed class AppUpdater(HttpClient http, string appDirectory, string programName, Version current, string system)
+internal sealed class AppUpdater(HttpClient http, string appDirectory, string updatesDirectory, string programName, Version current, string system)
 {
     public const string Repository = "AlpaxisNet/Alpaxis.RemoteControl";
     public const string ManifestUrl = "https://github.com/" + Repository + "/releases/latest/download/update.json";
@@ -45,30 +45,38 @@ internal sealed class AppUpdater(HttpClient http, string appDirectory, string pr
         return Parse(manifest, signature, current, system);
     }
 
+    /// <summary>Deletes what an earlier update left behind: its download folder and the replaced program file, which Windows keeps while it runs.</summary>
+    public void CleanUp()
+    {
+        try { if (Directory.Exists(updatesDirectory)) Directory.Delete(updatesDirectory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        try { File.Delete(Path.Combine(appDirectory, programName + ".old")); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
     public async Task InstallAsync(UpdateOffer offer, CancellationToken cancellation)
     {
-        string work = Path.Combine(appDirectory, "update-staging"), archive = Path.Combine(work, "package"), previous = Path.Combine(appDirectory, "update-previous");
+        string work = Path.Combine(updatesDirectory, offer.Sha256[..16].ToLowerInvariant()), package = Path.Combine(work, programName), program = Path.Combine(appDirectory, programName);
         if (Directory.Exists(work)) Directory.Delete(work, true);
-        if (Directory.Exists(previous)) Directory.Delete(previous, true);
         Directory.CreateDirectory(work);
-        await using (FileStream output = File.Create(archive))
+        try
         {
-            await using Stream input = await http.GetStreamAsync(offer.Url, cancellation).ConfigureAwait(false);
-            await input.CopyToAsync(output, cancellation).ConfigureAwait(false);
+            await using (FileStream output = File.Create(package))
+            {
+                await using Stream input = await http.GetStreamAsync(offer.Url, cancellation).ConfigureAwait(false);
+                await input.CopyToAsync(output, cancellation).ConfigureAwait(false);
+            }
+            await using (FileStream hashed = File.OpenRead(package))
+                if (!string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(hashed, cancellation).ConfigureAwait(false)), offer.Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The downloaded package does not match its published hash.");
+            string old = Path.Combine(string.Equals(Path.GetPathRoot(Path.GetFullPath(work)), Path.GetPathRoot(Path.GetFullPath(appDirectory)), StringComparison.OrdinalIgnoreCase) ? work : appDirectory, programName + ".old");
+            bool moved = File.Exists(program);
+            if (moved) File.Move(program, old, true);
+            try { File.Move(package, program, true); }
+            catch
+            {
+                if (moved) File.Move(old, program, true);
+                throw;
+            }
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
         }
-        await using (FileStream hashed = File.OpenRead(archive))
-            if (!string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(hashed, cancellation).ConfigureAwait(false)), offer.Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The downloaded package does not match its published hash.");
-        string program = Path.Combine(appDirectory, programName), backup = Path.Combine(previous, programName);
-        Directory.CreateDirectory(previous);
-        bool moved = File.Exists(program);
-        if (moved) File.Move(program, backup, true);
-        try { File.Move(archive, program, true); }
-        catch
-        {
-            if (moved) File.Move(backup, program, true);
-            throw;
-        }
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-        Directory.Delete(work, true);
+        finally { CleanUp(); }
     }
 }
