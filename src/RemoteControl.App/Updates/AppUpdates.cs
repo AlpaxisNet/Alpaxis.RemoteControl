@@ -10,10 +10,12 @@ internal static class AppUpdates
     public static async Task RunAsync(AppShell shell, AppServices services, bool manual = false)
     {
         string? process = Environment.ProcessPath;
-        if (!(manual || services.Options.Current.CheckForUpdates) || process is null || Path.GetFileNameWithoutExtension(process) != "RemoteControl") return;
+        if (process is null || Path.GetFileNameWithoutExtension(process) != "RemoteControl") return;
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("RemoteControl");
-        var updater = new AppUpdater(http, Path.GetDirectoryName(process)!, Path.GetFileName(process), Assembly.GetEntryAssembly()!.GetName().Version!, AppUpdater.CurrentSystem);
+        var updater = new AppUpdater(http, Path.GetDirectoryName(process)!, Path.Combine(services.Paths.UserDirectory, "updates"), Path.GetFileName(process), Assembly.GetEntryAssembly()!.GetName().Version!, AppUpdater.CurrentSystem);
+        updater.CleanUp();
+        if (!(manual || services.Options.Current.CheckForUpdates)) return;
         UpdateOffer? offer;
         try { offer = await updater.CheckAsync(CancellationToken.None).ConfigureAwait(true); }
         catch (Exception exception)

@@ -73,7 +73,7 @@ public sealed class UpdaterTests
     private static byte[] Package() => System.Text.Encoding.UTF8.GetBytes("new");
 
     [Fact]
-    public async Task InstallingReplacesTheProgramAndKeepsTheOldOne()
+    public async Task InstallingReplacesTheProgramAndKeepsNoCopy()
     {
         string folder = Path.Combine(AppContext.BaseDirectory, "update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -81,11 +81,12 @@ public sealed class UpdaterTests
         {
             File.WriteAllText(Path.Combine(folder, "RemoteControl.exe"), "old");
             byte[] package = Package();
-            var updater = new AppUpdater(new HttpClient(new Serve(package)), folder, "RemoteControl.exe", new Version(1, 3, 9, 0), "win-x64");
+            string updates = Path.Combine(folder, "user", "updates");
+            var updater = new AppUpdater(new HttpClient(new Serve(package)), folder, updates, "RemoteControl.exe", new Version(1, 3, 9, 0), "win-x64");
             await updater.InstallAsync(new UpdateOffer(new Version(1, 4, 0), Url, Convert.ToHexString(SHA256.HashData(package))), CancellationToken.None);
             Assert.Equal("new", File.ReadAllText(Path.Combine(folder, "RemoteControl.exe")));
-            Assert.Equal("old", File.ReadAllText(Path.Combine(folder, "update-previous", "RemoteControl.exe")));
-            Assert.False(Directory.Exists(Path.Combine(folder, "update-staging")));
+            Assert.Equal(["RemoteControl.exe"], Directory.GetFiles(folder).Select(Path.GetFileName));
+            Assert.False(Directory.Exists(updates));
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -98,9 +99,11 @@ public sealed class UpdaterTests
         try
         {
             File.WriteAllText(Path.Combine(folder, "RemoteControl.exe"), "old");
-            var updater = new AppUpdater(new HttpClient(new Serve(Package())), folder, "RemoteControl.exe", new Version(1, 3, 9, 0), "win-x64");
+            string updates = Path.Combine(folder, "user", "updates");
+            var updater = new AppUpdater(new HttpClient(new Serve(Package())), folder, updates, "RemoteControl.exe", new Version(1, 3, 9, 0), "win-x64");
             await Assert.ThrowsAsync<InvalidDataException>(() => updater.InstallAsync(new UpdateOffer(new Version(1, 4, 0), Url, Hash), CancellationToken.None));
             Assert.Equal("old", File.ReadAllText(Path.Combine(folder, "RemoteControl.exe")));
+            Assert.False(Directory.Exists(updates));
         }
         finally { Directory.Delete(folder, true); }
     }
