@@ -59,7 +59,8 @@ public enum ReceiverKind
 /// </param>
 /// <param name="Name">
 /// What names this one object when the script shows it: the literal given to a finder (the NPC, weapon, level or player), the
-/// value of a string, the class of <see cref="ReceiverKind.Class"/> and <see cref="ReceiverKind.ClassStatic"/>. Otherwise empty.
+/// value of a string, the class of <see cref="ReceiverKind.Class"/> (for <c>new Type(...)</c> of a type an import of the script
+/// brings, the imported class; otherwise the name written) and of <see cref="ReceiverKind.ClassStatic"/>. Otherwise empty.
 /// </param>
 /// <param name="JoinedClasses">
 /// The classes joined (by <c>join</c>, not <c>import</c>) to this object where it was written, each once in the order written: for
@@ -257,8 +258,9 @@ public static partial class ReceiverResolver
 
     private static string Short(string? value) => value is { Length: <= MaxNameLength } ? value : string.Empty;
 
-    // What a type of the model (or of a table) makes of a receiver: null for an empty type, which says nothing.
-    private static Receiver? FromType(string? type, string? argument, IReadOnlyList<string>? values, ApiDefinitionSet api)
+    // What a type of the model (or of a table) makes of a receiver: null for an empty type, which says nothing. The model, when
+    // given, says which types its imports bring.
+    private static Receiver? FromType(string? type, string? argument, IReadOnlyList<string>? values, ApiDefinitionSet api, ScriptModel? model)
     {
         if (string.IsNullOrEmpty(type))
         {
@@ -279,17 +281,23 @@ public static partial class ReceiverResolver
             "npc" => Make(ReceiverKind.Npc, NpcType, Short(argument)),
             "weapon" => Make(ReceiverKind.Weapon, "weapon", Short(argument)),
             "level" => Make(ReceiverKind.Level, LevelType, Short(argument)),
-            _ => FromTypeName(type, api),
+            _ => FromTypeName(type, api, model),
         };
     }
 
-    // The object "new Name(...)" makes: a profile, a Gui control (a known one, or a Gui name the API has members for), or an
-    // object of a class.
-    private static Receiver FromTypeName(string type, ApiDefinitionSet api)
+    // The object "new Name(...)" makes: an object of the class an import of the script brings the type from (the server joins it
+    // to the class and calls the class's constructor, before any type of its own), a profile, a Gui control (a known one, or a Gui
+    // name the API has members for), or an object of a class of that name.
+    private static Receiver FromTypeName(string type, ApiDefinitionSet api, ScriptModel? model)
     {
         if (type.Length is 0 or > MaxNameLength)
         {
             return Unknown;
+        }
+
+        if (model?.FindImportedType(type) is { } imported && imported.ClassName.Length <= MaxNameLength)
+        {
+            return Make(ReceiverKind.Class, type, imported.ClassName);
         }
 
         if (type.Equals(ProfileType, StringComparison.OrdinalIgnoreCase))
@@ -315,7 +323,7 @@ public static partial class ReceiverResolver
             return Make(ReceiverKind.Gui, "GuiControl");
         }
 
-        Receiver receiver = FromTypeName(typeName, api);
+        Receiver receiver = FromTypeName(typeName, api, model: null);
         return receiver.Kind == ReceiverKind.GuiProfile ? receiver : Make(ReceiverKind.Gui, Short(typeName));
     }
 

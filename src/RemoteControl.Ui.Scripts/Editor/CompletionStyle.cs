@@ -185,6 +185,7 @@ internal sealed class CompletionStyle
             (CompletionItemKind.Function, "Function"), (CompletionItemKind.Variable, "Others5"), (CompletionItemKind.Class, "DataType"),
             (CompletionItemKind.Keyword, "Keyword"), (CompletionItemKind.Enum, "Decimal"), (CompletionItemKind.Property, "ObjectProperties"),
             (CompletionItemKind.Member, "Others4"), (CompletionItemKind.Player, "String"), (CompletionItemKind.Identifier, "Others"),
+            (CompletionItemKind.Constant, "Decimal"),
         ];
         var used = new List<Color>();
         foreach ((CompletionItemKind kind, string name) in sources)

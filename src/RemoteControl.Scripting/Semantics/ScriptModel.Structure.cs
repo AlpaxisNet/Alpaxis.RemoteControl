@@ -61,7 +61,8 @@ public sealed partial class ScriptModel
         }
 
         _functions = functions.AsReadOnly();
-        _enums = reader.Enums.AsReadOnly();
+        _enums = reader.Enums.Select(enumeration => enumeration with { Side = SideAt(enumeration.NameStart) }).ToList().AsReadOnly();
+        _constants = reader.Constants.Select(constant => constant with { Side = SideAt(constant.NameStart) }).ToList().AsReadOnly();
         _joins = reader.Joins.AsReadOnly();
         _scopes = scopes.AsReadOnly();
         _scopeParents = scopeParents;
@@ -106,7 +107,7 @@ public sealed partial class ScriptModel
     // What the brace at a token will open: set by the header of a function, a with or a new Gui.
     private readonly record struct PendingBlock(int Token, ScopeKind Kind, int Function, string Receiver, string TypeName);
 
-    private sealed class StructureReader(string text, List<Gs2Token> tokens, CancellationToken cancellationToken)
+    private sealed partial class StructureReader(string text, List<Gs2Token> tokens, CancellationToken cancellationToken)
     {
         private readonly int _count = tokens.Count - 1; // the last token is the End token
         private readonly int[] _closingParentheses = MatchParentheses(tokens);
@@ -152,6 +153,9 @@ public sealed partial class ScriptModel
                         break;
                     case Gs2TokenKind.Keyword when token.Text == "enum":
                         i = ReadEnum(i);
+                        break;
+                    case Gs2TokenKind.Keyword when token.Text == "const":
+                        ReadConst(i);
                         break;
                     case Gs2TokenKind.Operator when token.Text == "{":
                         Open(i);

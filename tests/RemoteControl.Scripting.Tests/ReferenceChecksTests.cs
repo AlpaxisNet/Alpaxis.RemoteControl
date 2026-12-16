@@ -136,6 +136,22 @@ public sealed class ReferenceChecksTests
     }
 
     [Fact]
+    public void The_type_of_an_import_and_its_object_make_no_claim()
+    {
+        // The import path is checked as before; "new ORM(" and the calls on its object never add a warning, whether the class is
+        // missing, unreadable or readable (the editor checks no argument counts of script functions).
+        const string text = "import class_gsorm.orm;\nfunction onCreated() {\n  this.ORM = new ORM(\"players\");\n  this.ORM.registerEntity(1, 2, 3, 4);\n"
+            + "  this.ORM.nothing();\n  temp.n = new Nope();\n}\n";
+        IReadOnlyList<Diagnostic> missing = Check(text, new FakeClassSource());
+        AssertOne(text, missing, "class_gsorm.orm", "No class named \"class_gsorm.orm\".");
+        Assert.Single(missing);
+
+        Assert.Empty(Check(text, new FakeClassSource().Locked("class_gsorm.orm")));
+        Assert.Empty(Check(text, new FakeClassSource().Add("class_gsorm.orm", "public function ORM(dbName) { return this; }\npublic function registerEntity(entity) { }\n")));
+        Assert.Empty(Check(text, new FakeClassSource(listLoaded: false)));
+    }
+
+    [Fact]
     public void Wrong_case_names_exact_spelling()
     {
         const string text = "import utils;\njoin(\"UTILS\");\nutIls::hello();\nnew uTils();\nimport Utils;\n";

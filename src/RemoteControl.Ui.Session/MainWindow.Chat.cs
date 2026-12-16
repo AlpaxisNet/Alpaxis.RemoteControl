@@ -164,7 +164,7 @@ internal sealed partial class MainWindow
     /// <summary>Opens the file browser at the folder of a find result (<c>onFindResultClick</c>).</summary>
     internal void OpenFindFolder(string folder)
     {
-        if (!_context.Session.IsConnected || IsFileSyncActive) return;
+        if (!_context.Session.IsConnected) return;
         _context.OpenTool(ToolIds.FileBrowser, folder);
     }
 

@@ -71,7 +71,27 @@ public sealed record EnumMember(string Name, string? Value);
 /// <param name="Name">The name, or an empty text for <c>enum { ... }</c>.</param>
 /// <param name="NameStart">Offset of the name, or of the <c>enum</c> keyword when there is no name.</param>
 /// <param name="Members">The members, in order.</param>
-public sealed record EnumInfo(string Name, int NameStart, IReadOnlyList<EnumMember> Members);
+/// <param name="Side">
+/// The part of the script the enum is declared in. The server compiles each part on its own, so the enum is known only there.
+/// </param>
+public sealed record EnumInfo(string Name, int NameStart, IReadOnlyList<EnumMember> Members, ScriptSide Side = ScriptSide.Server);
+
+/// <summary>
+/// A constant of a script, <c>const NAME = value;</c>. The server puts the value where the name is written, from the declaration on
+/// (a use before it is an ordinary variable), in the part of the script it is declared in only, and with the case it is declared with.
+/// </summary>
+/// <param name="Name">The name as written.</param>
+/// <param name="NameStart">Offset of the name.</param>
+/// <param name="End">Offset after the declaration: after its <c>;</c>, or after the value when the <c>;</c> is missing.</param>
+/// <param name="Value">The text of the value, trimmed (at most 512 characters).</param>
+/// <param name="Literal">The value as written when it is one literal (a number, maybe negative, a string, <c>true</c>, <c>false</c> or <c>null</c>); otherwise null.</param>
+/// <param name="Type">The type of a literal value: <c>number</c>, <c>string</c>, <c>bool</c> or <c>null</c>; an empty text for any other value.</param>
+/// <param name="Side">The part of the script the constant is declared in.</param>
+/// <param name="Doc">
+/// The documentation: the text of the <c>/** */</c> comment right before the declaration, or of the <c>//</c> comment lines right
+/// above it; an empty text without one.
+/// </param>
+public sealed record ConstantInfo(string Name, int NameStart, int End, string Value, string? Literal, string Type, ScriptSide Side, string Doc);
 
 /// <summary>
 /// A block of a script. A block that is closed holds the offsets after its opening brace up to its closing brace; a block that
@@ -121,6 +141,7 @@ public sealed partial class ScriptModel
     private readonly ScopeBlock _script;
     private IReadOnlyList<FunctionInfo> _functions = [];
     private IReadOnlyList<EnumInfo> _enums = [];
+    private IReadOnlyList<ConstantInfo> _constants = [];
     private IReadOnlyList<ScopeBlock> _scopes;
     private IReadOnlyList<JoinInfo> _joins = [];
 
@@ -149,6 +170,9 @@ public sealed partial class ScriptModel
 
     /// <summary>The enums that have members, in the order written.</summary>
     public IReadOnlyList<EnumInfo> Enums => _enums;
+
+    /// <summary>The constants, in the order written (a name declared again is listed again); at most 20 000.</summary>
+    public IReadOnlyList<ConstantInfo> Constants => _constants;
 
     /// <summary>The blocks by their start: the script first, then function, <c>with</c> and Gui blocks; at most 4096.</summary>
     public IReadOnlyList<ScopeBlock> Scopes => _scopes;
@@ -191,6 +215,7 @@ public sealed partial class ScriptModel
 
             // Each part reads the same tokens; a later part may use what an earlier one found.
             model.ReadStructure(tokens, cancellationToken);
+            model.ReadImportedTypes();
             model.ReadMembers(tokens, cancellationToken);
 
             // At the cap the reader stopped taking functions: whether more followed is not known.

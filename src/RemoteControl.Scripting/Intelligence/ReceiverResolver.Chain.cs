@@ -280,7 +280,7 @@ public static partial class ReceiverResolver
                         position = close + 1;
                     }
 
-                    return FromTypeName(_tokens[first + 1].Text, _api);
+                    return FromTypeName(_tokens[first + 1].Text, _api, _model);
                 case Gs2TokenKind.Operator when token.Text is "(" or "{" or "[":
                     int end = Match(first);
                     if (end < 0 || end > last)
@@ -358,7 +358,7 @@ public static partial class ReceiverResolver
                 return Finder(word, first + 1, close) ?? Unknown;
             }
 
-            return FromType(_model.TypeOfParameter(written, _at), null, null, _api) ?? Unknown;
+            return FromType(_model.TypeOfParameter(written, _at), null, null, _api, _model) ?? Unknown;
         }
 
         private Receiver ScopeReceiver(string word) => word switch
@@ -385,7 +385,7 @@ public static partial class ReceiverResolver
                 return Unknown;
             }
 
-            return FromType(member.Type, member.TypeArgument, member.Values, _api)
+            return FromType(member.Type, member.TypeArgument, member.Values, _api, _model)
                 ?? LastFinishedAssignment(member, scope, name, scopeToken)
                 ?? Unknown;
         }
@@ -438,7 +438,7 @@ public static partial class ReceiverResolver
                 if (member.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                 {
                     known = true;
-                    return FromType(member.Returns, null, null, _api) ?? Unknown;
+                    return FromType(member.Returns, null, null, _api, model: null) ?? Unknown;
                 }
             }
 
@@ -453,7 +453,7 @@ public static partial class ReceiverResolver
             foreach (string name in DynamicNames(start, end))
             {
                 if (_model.FindMember(scope, name, _at) is not { } member
-                    || FromType(member.Type, member.TypeArgument, member.Values, _api) is not { } typed)
+                    || FromType(member.Type, member.TypeArgument, member.Values, _api, _model) is not { } typed)
                 {
                     continue;
                 }

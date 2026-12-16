@@ -304,6 +304,119 @@ public sealed class IntelligenceEditorTests
         Assert.Contains("Locked exists, but its script cannot be read", rig.Editor.NavigationStatus, StringComparison.Ordinal);
     }
 
+    private const string OrmClass =
+        "/**\n * Opens the tables of a database.\n * @param {string} dbName the database\n */\npublic function ORM(dbName) {\n  this.dbName = dbName;\n  return this;\n}\n"
+        + "/**\n * Adds an entity to the database.\n * @param entity the entity\n */\npublic function registerEntity(entity) { }\n"
+        + "public function findAll(table) { }\nfunction hidden() { }\n";
+
+    [AvaloniaFact]
+    public async Task The_type_an_import_brings_is_known_to_hover_completion_and_navigation()
+    {
+        using var rig = new Rig();
+        var classes = new FakeClasses().Set("class_gsorm.orm", ClassState.Readable, OrmClass)
+            .Set("class_gsorm.entity", ClassState.Readable, "public function Entity(tableName) { return this; }\npublic function field(name, type) { }\n");
+        rig.Editor.ClassSource = classes;
+        var raised = new List<DefinitionTarget>();
+        rig.Editor.DefinitionRequested += (_, target) => raised.Add(target);
+        string text = "import class_gsorm.orm;\nimport class_gsorm.entity;\n" + ServerFunction + "this.ORM = new ORM(\"players\");\n  this.ORM.\n}";
+        await rig.TextAsync(text, "this.ORM.");
+
+        // The hover over the type after "new" is the constructor of the imported class, never "No class named".
+        int type = text.IndexOf("ORM(\"players\")", StringComparison.Ordinal);
+        Assert.True(rig.Editor.ShowHover(type + 1));
+        Assert.True(rig.Editor.IsHoverOpen);
+        Assert.Contains("ORM(dbName)", rig.Editor.HoverText, StringComparison.Ordinal);
+        Assert.Contains("Constructor from import class_gsorm.orm", rig.Editor.HoverText, StringComparison.Ordinal);
+        Assert.Contains("Opens the tables of a database.", rig.Editor.HoverText, StringComparison.Ordinal);
+        Assert.DoesNotContain("No class named", rig.Editor.HoverText, StringComparison.Ordinal);
+        Shots.Save(TopLevel.GetTopLevel(rig.Editor.Hover.Root) ?? rig.Host, "import-hover");
+        rig.Editor.FocusText();
+        TestUi.PressKey(rig.Host, Key.Escape);
+
+        // The members of the object come from the class.
+        rig.Editor.SetCaret(text.IndexOf("this.ORM.", StringComparison.Ordinal) + "this.ORM.".Length);
+        IReadOnlyList<string> rows = rig.Complete();
+        Assert.Contains("registerEntity", rows);
+        Assert.Contains("findAll", rows);
+        Assert.DoesNotContain("hidden", rows);
+        Shots.Save(rig.Host, "import-members");
+        TestUi.PressKey(rig.Host, Key.Escape);
+
+        // Ctrl+click on the type goes to the constructor in the class.
+        CtrlClick(rig, type + 1);
+        DefinitionTarget target = Assert.Single(raised);
+        Assert.Equal((DefinitionKind.Class, "class_gsorm.orm", OrmClass.IndexOf("ORM(", StringComparison.Ordinal), 3), (target.Kind, target.ScriptName, target.Offset, target.Length));
+
+        // No warning about the type or the object.
+        Assert.Empty(ClassWarnings(rig));
+    }
+
+    private const string ConstantsScript =
+        "// Drawing modes of seteffectmode: 0 light, 1 normal, 2 shadow.\nconst MODE_LIGHT = 0;\nconst MODE_NORMAL = 1;\nconst MODE_SHADOW = 2;\n"
+        + "const WORLD_IMG = 18730;\nconst DEFAULT_IMAGE = \"light4.png\";\n// The index of the image in the level.\nconst SCRIPT_IMG = 200;\n"
+        + "function onCreated() {\n  seteffectmode(MODE_LIGHT);\n  \n}\n//#CLIENTSIDE\nfunction onPlayerEnters() {\n  echo(MODE_LIGHT);\n}\n";
+
+    [AvaloniaFact]
+    public async Task The_constants_a_script_declares_are_known_to_completion_hover_and_navigation()
+    {
+        using var rig = new Rig();
+        string text = ConstantsScript;
+        await rig.TextAsync(text, "seteffectmode(MODE_LIGHT);\n  ");
+
+        // Typing "echo(MODE_" opens the list with the three constants of the drawing modes.
+        foreach (char typedCharacter in "echo(MODE_") TestUi.TypeText(rig.Host, typedCharacter.ToString());
+        await TestUi.WaitUntilAsync(() => rig.Editor.IsCompletionOpen && rig.Editor.CompletionRows.Any(row => row.Item.InsertText == "MODE_SHADOW"), what: "the constants");
+        string[] constants = rig.Editor.CompletionRows.Where(row => row.Item.Kind == CompletionItemKind.Constant).Select(row => row.Item.InsertText).ToArray();
+        Assert.Equal(["MODE_LIGHT", "MODE_NORMAL", "MODE_SHADOW"], constants.Order().ToArray());
+        CompletionRow light = rig.Editor.CompletionRows.First(row => row.Item.InsertText == "MODE_LIGHT");
+        Assert.Equal("#", light.Badge);
+        Assert.Equal("number", light.Type);
+        Assert.Equal("const MODE_LIGHT = 0", light.Signature);
+        Shots.Save(rig.Host, "const-completion");
+        rig.Editor.CompletionList.SelectedItem = light;
+        TestUi.PressKey(rig.Host, Key.Enter);
+        Assert.Contains("  echo(MODE_LIGHT", rig.Editor.Text, StringComparison.Ordinal);
+        string typed = rig.Editor.Text;
+        await rig.Editor.AnalyzeNowAsync();
+
+        // The hover over a use shows the declaration, its type and its comment.
+        int use = typed.IndexOf("seteffectmode(MODE_LIGHT)", StringComparison.Ordinal) + "seteffectmode(".Length;
+        Assert.True(rig.Editor.ShowHover(use + 1));
+        Assert.Contains("const MODE_LIGHT = 0", rig.Editor.HoverText, StringComparison.Ordinal);
+        Assert.Contains("Constant · number · Server side", rig.Editor.HoverText, StringComparison.Ordinal);
+        Assert.Contains("Drawing modes of seteffectmode", rig.Editor.HoverText, StringComparison.Ordinal);
+        Shots.Save(TopLevel.GetTopLevel(rig.Editor.Hover.Root) ?? rig.Host, "const-hover");
+        rig.Editor.FocusText();
+        TestUi.PressKey(rig.Host, Key.Escape);
+
+        // F12 goes to the declaration; the uses are those of the server part, the client part's MODE_LIGHT is another name.
+        rig.Editor.SetCaret(use + 2);
+        TestUi.PressKey(rig.Host, Key.F12);
+        Assert.Equal(typed.IndexOf("MODE_LIGHT", StringComparison.Ordinal), rig.Editor.Editor.SelectionStart);
+        Assert.Equal("MODE_LIGHT".Length, rig.Editor.Editor.SelectionLength);
+        TestUi.PressKey(rig.Host, Key.F12, RawInputModifiers.Shift);
+        await TestUi.WaitUntilAsync(() => rig.Editor.IsUsagesOpen, what: "the usages");
+        IReadOnlyList<string> usages = rig.Editor.UsageRows;
+        Assert.Equal(3, usages.Count);
+        Assert.Equal("script:2  const MODE_LIGHT = 0;", usages[0]);
+        Assert.Equal("script:10  seteffectmode(MODE_LIGHT);", usages[1]);
+        Assert.StartsWith("script:11  echo(MODE_LIGHT", usages[2], StringComparison.Ordinal);
+        TestUi.PressKey(rig.Host, Key.Escape);
+
+        // On the client side the server's constants are unknown: no hover, nothing offered.
+        int clientUse = typed.LastIndexOf("MODE_LIGHT", StringComparison.Ordinal);
+        Assert.False(rig.Editor.ShowHover(clientUse + 1) && rig.Editor.HoverText.Contains("const MODE_LIGHT", StringComparison.Ordinal));
+        rig.Editor.FocusText();
+        TestUi.PressKey(rig.Host, Key.Escape);
+        rig.Editor.SetCaret(clientUse + "MODE_".Length);
+        rig.Complete();
+        Assert.DoesNotContain(rig.Editor.CompletionRows, row => row.Item.Kind == CompletionItemKind.Constant);
+        TestUi.PressKey(rig.Host, Key.Escape);
+
+        // No check reports a constant.
+        Assert.DoesNotContain(rig.Editor.Diagnostics, item => item.Message.Contains("MODE_", StringComparison.Ordinal));
+    }
+
     [AvaloniaFact]
     public async Task F12_on_local_function_moves_caret()
     {

@@ -235,8 +235,6 @@ internal sealed partial class MainWindow : RcWindow, ISessionChat, IMainWindowIn
 
     // ---- Title and state ---------------------------------------------------------------------------------------------------
 
-    private bool IsFileSyncActive => _sync?.IsFileSyncActive == true;
-
     private void RefreshTitle()
     {
         if (_context is null || IsClosed) return;
@@ -264,8 +262,6 @@ internal sealed partial class MainWindow : RcWindow, ISessionChat, IMainWindowIn
         _buttons[12].IsVisible = options.ExtensionsEnabled;
         _buttons[13].IsVisible = options.LevelListEnabled && nc;
         _buttons[14].IsVisible = options.SyncEnabled && connected;
-        _buttons[1].IsEnabled = !IsFileSyncActive;
-        MenuFileBrowser.IsEnabled = !IsFileSyncActive;
         foreach (MenuItem item in new[] { MenuNpcs, MenuClasses, MenuWeapons, MenuLocalNpcs }) item.IsEnabled = nc;
         MenuExtensions.IsEnabled = options.ExtensionsEnabled;
         NpcServerLabel.IsVisible = nc;
@@ -285,7 +281,6 @@ internal sealed partial class MainWindow : RcWindow, ISessionChat, IMainWindowIn
         {
             ToolIds.RcOptions or ToolIds.DebugInfo => true,
             ToolIds.Extensions => options.ExtensionsEnabled,
-            ToolIds.FileBrowser => session.IsConnected && !IsFileSyncActive,
             ToolIds.Npcs or ToolIds.Classes or ToolIds.Weapons or ToolIds.LocalNpcs => session.IsConnected && _controller.IsNcActive,
             ToolIds.Levels => options.LevelListEnabled && session.IsConnected && _controller.IsNcActive,
             ToolIds.Sync => options.SyncEnabled && session.IsConnected,

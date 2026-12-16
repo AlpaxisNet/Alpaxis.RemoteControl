@@ -181,6 +181,68 @@ public static class Navigation
         return hits.AsReadOnly();
     }
 
+    /// <summary>
+    /// The places of <see cref="Usages"/> that name what a definition of the script points at, where that thing is known: for a
+    /// constant, the places of the script (<paramref name="ownKey"/>) on its side, with its exact spelling, at its declaration or
+    /// after it; for an enum or one of its members, the places of the script on its side. The places of any other definition, and
+    /// those of other scripts, pass as they are.
+    /// </summary>
+    /// <param name="model">The model of the script the definition was found in.</param>
+    /// <param name="target">The definition, as <see cref="Definition"/> gave it; null keeps every place.</param>
+    /// <param name="ownKey">The key of that script, as <see cref="KeyOf"/> gives it.</param>
+    /// <param name="hits">The places found.</param>
+    /// <returns>The places kept, in their order.</returns>
+    public static IReadOnlyList<UsageHit> UsagesOfDeclaration(ScriptModel model, DefinitionTarget? target, string ownKey, IReadOnlyList<UsageHit> hits)
+    {
+        if (model is null || hits is null || target is not { Kind: DefinitionKind.ScriptSymbol, Length: > 0 } || target.Offset + target.Length > model.Text.Length)
+        {
+            return hits ?? [];
+        }
+
+        string text = model.Text;
+        string name = text.Substring(target.Offset, target.Length);
+        Func<UsageHit, bool>? keep = null;
+        if (model.Constants.FirstOrDefault(constant => constant.NameStart == target.Offset) is { } declared)
+        {
+            // A use is the constant only on its side, with its spelling, from its declaration on.
+            keep = hit => hit.Length == name.Length && string.CompareOrdinal(text, hit.Offset, name, 0, name.Length) == 0
+                && model.FindConstant(name, hit.Offset) is { } found && found.Side == declared.Side;
+        }
+        else if (EnumAt(model, target.Offset, name) is { } enumeration)
+        {
+            keep = hit => model.SideAt(hit.Offset) == enumeration.Side;
+        }
+
+        if (keep is null)
+        {
+            return hits;
+        }
+
+        return hits.Where(hit => hit is not null && (!string.Equals(hit.ScriptKey, ownKey, StringComparison.Ordinal)
+            || (hit.Offset >= 0 && hit.Offset + hit.Length <= text.Length && keep(hit)))).ToList().AsReadOnly();
+    }
+
+    // The enum a definition offset names: a named enum by its name, or the enum whose body lists the member at the offset.
+    private static EnumInfo? EnumAt(ScriptModel model, int offset, string name)
+    {
+        EnumInfo? owner = null;
+        foreach (EnumInfo enumeration in model.Enums)
+        {
+            if (enumeration.NameStart == offset && enumeration.Name.Length > 0)
+            {
+                return enumeration;
+            }
+
+            if (owner is null && enumeration.NameStart <= offset && enumeration.Members.FirstOrDefault(member => member.Name.Equals(name, StringComparison.Ordinal)) is { } item
+                && EnumMemberSpan(model.Text, enumeration, item, CancellationToken.None) is { } span && span.Item1 == offset)
+            {
+                owner = enumeration;
+            }
+        }
+
+        return owner;
+    }
+
     /// <summary>The key of a script in <see cref="UsageHit.ScriptKey"/>: its kind and its name, as <c>Class:Utils</c>.</summary>
     /// <param name="kind">What the script is.</param>
     /// <param name="name">Its name.</param>
@@ -241,7 +303,12 @@ public static class Navigation
         string text = model.Text;
         (int Start, int Length)? span = null;
         string description;
-        if (found.Parameter is { } parameter && found.Function is { } owner)
+        if (found.Constant is { } constant)
+        {
+            span = (constant.NameStart, constant.Name.Length);
+            description = "Constant " + constant.Name;
+        }
+        else if (found.Parameter is { } parameter && found.Function is { } owner)
         {
             span = ParameterSpan(text, owner, parameter, token);
             description = "Parameter " + parameter + " of " + owner.Name;
@@ -565,8 +632,11 @@ internal sealed record Resolved(
     MemberInfo? Member,
     EnumInfo? Enumeration,
     EnumMember? EnumMember,
-    string? Parameter)
+    string? Parameter,
+    ConstantInfo? Constant = null)
 {
+    public static Resolved OfConstant(ConstantInfo constant) => new(DefinitionKind.ScriptSymbol, string.Empty, null, null, null, null, null, constant);
+
     public static Resolved InScript(FunctionInfo function) => new(DefinitionKind.ScriptSymbol, string.Empty, function, null, null, null, null);
 
     public static Resolved InScriptOf(DefinitionKind kind, string owner, FunctionInfo function) => new(kind, owner ?? string.Empty, function, null, null, null, null);

@@ -141,6 +141,21 @@ public sealed class ParameterHintsTests
         // Corrected (follow-up of the final review): "new Utils(" calls no function of the class (the server's "new" never makes
         // an object of a class), so its arguments get no names; the method of the object still does.
         Assert.Equal(["amount:@5", "symbol:@\"$\""], shown);
+
+        // With the import the server calls the class's public function of the type's name: the constructor's parameters show.
+        List<string> imported = Shown("import Utils;\nfunction onCreated() {\n  temp.o = new Utils(1, 2);\n  temp.o.formatPrice(5, \"$\");\n}", classes);
+        Assert.Equal(["first:@1", "second:@2", "amount:@5", "symbol:@\"$\""], imported);
+    }
+
+    [Fact]
+    public void Constructor_of_an_imported_class_path()
+    {
+        var classes = new FakeClassSource().Add("class_gsorm.orm", "public function ORM(dbName) { return this; }\n");
+        Assert.Equal(["dbName:@\"players\""], Shown("import class_gsorm.orm;\nfunction onCreated() {\n  this.ORM = new ORM(\"players\");\n}", classes));
+
+        // Unreadable, or not imported: nothing is shown.
+        Assert.Empty(Hints("import class_gsorm.orm;\nfunction onCreated() {\n  this.ORM = new ORM(\"players\");\n}", new FakeClassSource().Locked("class_gsorm.orm")));
+        Assert.Empty(Hints("function onCreated() {\n  this.ORM = new ORM(\"players\");\n}", classes));
     }
 
     [Fact]

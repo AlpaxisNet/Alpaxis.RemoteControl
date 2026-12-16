@@ -18,7 +18,8 @@ namespace RemoteControl.Scripting.Intelligence;
 /// </para>
 /// <para>
 /// <c>new Name(</c> is not checked: the server's <c>new</c> makes an object of a type it registered, a profile or a global
-/// template, never an object of a class, so it says nothing about the class list.
+/// template, so it says nothing about the class list. The one exception, a type that an <c>import</c> of the script brings, names
+/// the imported class, which is checked where the import names it.
 /// </para>
 /// <para>
 /// Every finding is a <see cref="DiagnosticSeverity.Warning"/>: the server decides, and a warning never stops a save.

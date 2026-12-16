@@ -165,16 +165,22 @@ public sealed class MainWindowTests
     }
 
     [AvaloniaFact]
-    public void The_file_browser_is_refused_while_files_are_synchronised()
+    public void The_file_browser_button_stays_clickable_while_files_are_synchronised_so_the_refusal_is_explained()
     {
         using TestSession test = NewSession();
         MainWindow window = ShowMain(test);
         var sync = new FakeSync { IsFileSyncActive = true, Percent = 10 };
         using IDisposable offered = test.Context.Services.Provide<ISyncStatus>(sync);
         TestUi.Settle();
-        Assert.False(window.HeaderButtons[1].IsEnabled);
-        window.OpenTool(ToolIds.FileBrowser);
-        Assert.Empty(test.OpenedTools);
+        // A disabled button and a silent return left the user with a toolbar button that did nothing and no word why; the files group
+        // refuses the tool with a message that says to stop the file sync, and it can only do that when the click reaches it.
+        Assert.True(window.HeaderButtons[1].IsEnabled);
+        TestUi.Click(window.HeaderButtons[1]);
+        Assert.Equal([ToolIds.FileBrowser], test.OpenedTools.Select(opened => opened.ToolId));
+        test.OpenedTools.Clear();
+        window.OpenFindFolder("levels/");
+        Assert.Single(test.OpenedTools);
+        test.OpenedTools.Clear();
         sync.IsFileSyncActive = false;
         sync.Raise();
         TestUi.Settle();

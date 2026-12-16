@@ -52,6 +52,22 @@ public static partial class ScriptIntelligence
         new HoverBlock(enumeration.Name.Length == 0 ? "Member of enum (without a name)" : "Member of enum " + enumeration.Name, false),
     ];
 
+    // A constant: "const NAME = value", then what it is (with the type of a literal value) and its side, then its comment.
+    private static List<HoverBlock> ConstantBlocks(ConstantInfo constant)
+    {
+        var blocks = new List<HoverBlock>
+        {
+            new(ConstantSignature(constant), true),
+            new("Constant" + (constant.Type.Length > 0 ? " · " + constant.Type : string.Empty) + " · " + SideText(constant.Side), false),
+        };
+        if (constant.Doc.Length > 0)
+        {
+            blocks.Add(new HoverBlock(constant.Doc, false));
+        }
+
+        return blocks;
+    }
+
     // A function of a script: its signature, then its kind, side, visibility and origin, then its JSDoc. "origin" is where it
     // comes from ("In this script", "From class X").
     private static (List<HoverBlock>, ApiDefinition) FunctionHover(FunctionInfo function, string? origin)

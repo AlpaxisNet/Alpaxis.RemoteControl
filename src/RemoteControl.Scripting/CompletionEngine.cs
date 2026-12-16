@@ -48,6 +48,9 @@ public enum CompletionItemKind
 
     /// <summary>A word of the language or a scope word (<c>if</c>, <c>return</c>, <c>temp</c> ...).</summary>
     Keyword,
+
+    /// <summary>A constant the script declares (<c>const NAME = value;</c>).</summary>
+    Constant,
 }
 
 /// <summary>One completion proposal.</summary>

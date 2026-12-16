@@ -110,7 +110,9 @@ public sealed partial class ScriptEditorControl
         {
             try
             {
-                IReadOnlyList<UsageHit> hits = await Task.Run(() => Navigation.Usages(name, kind, scriptName, scripts, cancel.Token), cancel.Token).ConfigureAwait(true);
+                // A constant or an enum is known only on its side of the script (a constant also only from its declaration on).
+                string ownKey = Navigation.KeyOf(own.Kind, own.Name);
+                IReadOnlyList<UsageHit> hits = await Task.Run(() => Navigation.UsagesOfDeclaration(context.Model, target, ownKey, Navigation.Usages(name, kind, scriptName, scripts, cancel.Token)), cancel.Token).ConfigureAwait(true);
                 if (_shutDown || cancel.IsCancellationRequested || version != _version || !UseUsages) return;
                 Say(string.Empty);
                 ShowUsagesList(name, hits, scripts);

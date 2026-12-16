@@ -202,6 +202,31 @@ public sealed class NavigationTests
     }
 
     [Fact]
+    public void Definition_of_the_type_of_an_import_is_its_constructor()
+    {
+        const string orm = "/** Opens. */\npublic function ORM(dbName) { return this; }\npublic function registerEntity(entity) { }\n";
+        var classes = new FakeClassSource().Add("class_gsorm.orm", orm);
+        int constructor = orm.IndexOf("ORM", StringComparison.Ordinal);
+        int register = orm.IndexOf("registerEntity", StringComparison.Ordinal);
+        const string imports = "import class_gsorm.orm;\n";
+
+        Assert.Equal(
+            new DefinitionTarget(DefinitionKind.Class, "class_gsorm.orm", constructor, 3, "Function ORM of class class_gsorm.orm"),
+            Definition(imports + "function onCreated() { this.ORM = new O|RM(\"players\"); }", classes));
+        Assert.Equal(
+            new DefinitionTarget(DefinitionKind.Class, "class_gsorm.orm", register, 14, "Function registerEntity of class class_gsorm.orm"),
+            Definition(imports + "function onCreated() { this.ORM = new ORM(\"players\"); this.ORM.regis|terEntity(1); }", classes));
+
+        // The class path of the import names the class.
+        Assert.Equal(new DefinitionTarget(DefinitionKind.Class, "class_gsorm.orm", 0, 0, "Class class_gsorm.orm"), Definition("import class_gsorm.o|rm;", classes));
+
+        // An unreadable or missing class, or no import: nowhere to go.
+        Assert.Null(Definition(imports + "function onCreated() { this.ORM = new O|RM(\"players\"); }", new FakeClassSource().Locked("class_gsorm.orm")));
+        Assert.Null(Definition(imports + "function onCreated() { this.ORM = new O|RM(\"players\"); }", new FakeClassSource()));
+        Assert.Null(Definition("function onCreated() { this.ORM = new O|RM(\"players\"); }", classes));
+    }
+
+    [Fact]
     public void Definition_of_unreadable_class_is_null()
     {
         var classes = new FakeClassSource().Locked("Secret").Add("Utils", UtilsText);

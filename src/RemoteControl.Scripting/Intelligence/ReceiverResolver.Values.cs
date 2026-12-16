@@ -56,7 +56,7 @@ public static partial class ReceiverResolver
                 }
 
                 (string type, string argument, IReadOnlyList<string> values) = Infer(i + 1);
-                return FromType(type, argument, values, _api) ?? Unknown;
+                return FromType(type, argument, values, _api, _model) ?? Unknown;
             }
 
             return null;

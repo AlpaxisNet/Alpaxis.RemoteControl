@@ -254,6 +254,38 @@ public sealed class ScriptModelStructureTests
     }
 
     [Fact]
+    public void An_import_brings_the_type_named_by_the_last_part_of_its_class()
+    {
+        // As the server reads "import": the type is the part after the last dot, without a "class_" start, any case; the first
+        // import of a type wins; only "import name;" at the start of a line counts (a string is no import of the server).
+        string text = "import class_gsorm.orm;\n  IMPORT class_gsorm.Entity; // the entity\nimport tools.class_Helper;\n"
+            + "import other.ORM;\nimport \"quoted\";\nimport plain;\nfunction f() { temp.x = 1; import inner.Late;\n}\nimport unfinished.Part\n";
+
+        ScriptModel model = ScriptModel.Build(text);
+
+        Assert.Equal(["orm", "Entity", "Helper", "plain"], model.ImportedTypes.Select(type => type.TypeName));
+        Assert.Equal(["class_gsorm.orm", "class_gsorm.Entity", "tools.class_Helper", "plain"], model.ImportedTypes.Select(type => type.ClassName));
+        Assert.Equal("class_gsorm.orm", model.FindImportedType("ORM")?.ClassName);
+        Assert.Equal("class_gsorm.Entity", model.FindImportedType("entity")?.ClassName);
+        Assert.Equal("tools.class_Helper", model.FindImportedType("HELPER")?.ClassName);
+        Assert.Null(model.FindImportedType("quoted"));
+        Assert.Null(model.FindImportedType("Late"));
+        Assert.Null(model.FindImportedType("Part"));
+        Assert.Null(model.FindImportedType("class_gsorm"));
+        Assert.Null(model.FindImportedType(""));
+        Assert.Equal(text.IndexOf("class_gsorm.orm", StringComparison.Ordinal), model.ImportedTypes[0].Start);
+
+        Assert.Equal("orm", ScriptModel.ImportTypeName("class_gsorm.orm"));
+        Assert.Equal("Thing", ScriptModel.ImportTypeName("CLASS_Thing"));
+        Assert.Equal("", ScriptModel.ImportTypeName("class_"));
+
+        // Nothing for a text without imports, a large one, or unfinished code.
+        Assert.Empty(ScriptModel.Build("function f() { new ORM(1); }").ImportedTypes);
+        Assert.Empty(ScriptModel.Build("import ").ImportedTypes);
+        Assert.Empty(ScriptModel.Build("import a.;").ImportedTypes);
+    }
+
+    [Fact]
     public void A_name_built_from_parts_is_no_join()
     {
         // The string must be the whole argument: a name built at run time is not a class the script names.

@@ -77,7 +77,7 @@ internal sealed class FilesSession : ISyncStatus
         if ((Context.Services.Get<ISyncStatus>() ?? this).IsFileSyncActive)
         {
             Window? owner = Context.Services.Get<ISessionChat>()?.Window;
-            UiSafe.Fire(() => Dialogs.ShowMessageAsync("File Browser", "The file browser is not available while files are being synchronized. Stop the file sync in the Sync window first.", owner), "Files.Refused");
+            UiSafe.Fire(() => Dialogs.ShowMessageAsync("File Browser", "The file browser is not available while files are being synchronized. Press Stop in the Sync & Git window (Sync button), or turn off \"File sync\" there so it does not start again by itself.", owner), "Files.Refused");
             return null;
         }
 

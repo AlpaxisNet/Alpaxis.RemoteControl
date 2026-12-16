@@ -288,6 +288,61 @@ public sealed class Gs2DiagnosticsTests
         Assert.Empty(Gs2Diagnostics.Analyze("foo 1, 2;"));
     }
 
+    private static bool WarnsUnknownCommand(string script, string word) =>
+        Gs2Diagnostics.Analyze(script, Api(new ApiFunctionSignature("bar", 1, 1)))
+            .Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning && diagnostic.Message == "Unknown command '" + word + "'");
+
+    [Theory]
+    [InlineData("import class_gsorm.orm;")]
+    [InlineData("import class_x;")]
+    [InlineData("import a.b.c;")]
+    [InlineData("IMPORT class_x;")]
+    [InlineData("Import class_x;\nfunction onCreated() {\n  bar 1;\n}")]
+    [InlineData("function onCreated() {\n  import class_x;\n}")]
+    public void Import_is_a_word_of_the_language_not_an_unknown_command(string script)
+    {
+        Assert.False(WarnsUnknownCommand(script, "import"), script);
+        Assert.False(WarnsUnknownCommand(script, "Import"), script);
+        Assert.False(WarnsUnknownCommand(script, "IMPORT"), script);
+    }
+
+    [Fact]
+    public void A_word_that_only_starts_with_import_and_a_real_unknown_command_still_warn()
+    {
+        Assert.True(WarnsUnknownCommand("importer x;", "importer"));
+        Assert.True(WarnsUnknownCommand("foo bar;", "foo"));
+        Assert.True(WarnsUnknownCommand("function onCreated() {\n  foo bar;\n}", "foo"));
+        Assert.False(WarnsUnknownCommand("bar 1;", "bar"));
+    }
+
+    // The declaration words are names for the tokenizer, and a function declaration is "word function ...": never a command.
+    [Theory]
+    [InlineData("private")]
+    [InlineData("protected")]
+    [InlineData("static")]
+    [InlineData("final")]
+    [InlineData("override")]
+    [InlineData("PRIVATE")]
+    public void Declaration_words_before_a_function_are_not_unknown_commands(string word)
+    {
+        string script = word + " function helper(a) {\n  bar 1;\n}\nfunction onCreated() {\n  foo bar;\n}";
+        Assert.False(WarnsUnknownCommand(script, word));
+        // The declaration is parsed, not skipped as a command: the unknown command inside the next function is still found.
+        Assert.True(WarnsUnknownCommand(script, "foo"));
+    }
+
+    [Theory]
+    [InlineData("const A = 1;")]
+    [InlineData("enum Colors { Red, Green }")]
+    [InlineData("function onCreated() {\n  with (player) { echo(1); }\n}")]
+    [InlineData("function onCreated() {\n  join class_x;\n}")]
+    [InlineData("function onCreated() {\n  foreach (x : this.list) { echo(x); }\n}")]
+    public void Other_statement_words_are_not_unknown_commands(string script)
+    {
+        Assert.DoesNotContain(Gs2Diagnostics.Analyze(script, Api(new ApiFunctionSignature("bar", 1, 1), new ApiFunctionSignature("join", 1, 1), new ApiFunctionSignature("echo", 1, 1))),
+            diagnostic => diagnostic.Message.StartsWith("Unknown command", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void LegacyCommandsAndTextAreSkipped()
     {

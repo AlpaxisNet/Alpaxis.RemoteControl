@@ -130,6 +130,38 @@ public sealed class SyncTests
         engine.Stop();
     }
 
+    /// <summary>
+    /// The user's report: "the File Browser button stopped working after I turned Sync on". The cause is not the modern file browser: with sync
+    /// on, a server whose saved settings have file sync and auto-start makes the engine run at once, and while it runs the file browser is refused
+    /// (the C++ <c>isFileSyncActive()</c>, <c>syncFiles &amp;&amp; (enabled || oneShotActive)</c>).
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_running_file_sync_refuses_the_file_browser_with_an_explanation(bool modern)
+    {
+        using Fixture f = WithSync();
+        f.Test.Environment.SetOptions(o => o with { ModernFileBrowser = modern });
+        await f.Files.Attached;
+        SyncEngine engine = f.Files.Engine!;
+        ISyncStatus status = f.Context.Services.Get<ISyncStatus>()!;
+        Assert.False(status.IsFileSyncActive);
+
+        string workspace = Path.Combine(f.Test.Environment.Root, "ws");
+        engine.UpdateSettings(s => s with { Workspace = workspace, Files = true });
+        engine.Start();
+        await TestUi.WaitUntilAsync(() => status.IsFileSyncActive, what: "the file sync to run");
+
+        Assert.Null(f.Context.OpenTool(ToolIds.FileBrowser));
+        RcDialog dialog = TestUi.FindDialog();
+        Assert.Contains("not available while files are being synchronized", dialog.Message);
+        dialog.Accept();
+
+        engine.Stop();
+        await TestUi.WaitUntilAsync(() => !status.IsFileSyncActive, what: "the file sync to stop");
+        Assert.NotNull(f.Context.OpenTool(ToolIds.FileBrowser));
+    }
+
     /// <summary>How long a git step may take: its first run on a build machine (Windows above all) can need many seconds; the wait ends as soon as git answered.</summary>
     private static readonly TimeSpan GitWait = TimeSpan.FromSeconds(90);
 

@@ -32,6 +32,7 @@ internal sealed class CompletionRow
             CompletionItemKind.Enum => "E",
             CompletionItemKind.Member => "m",
             CompletionItemKind.Keyword => "k",
+            CompletionItemKind.Constant => "#",
             _ => "ƒ",
         };
         Type = details ? TypeOf(item) : string.Empty;

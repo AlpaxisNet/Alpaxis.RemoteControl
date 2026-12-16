@@ -126,20 +126,42 @@ internal sealed class Gs2SyntaxChecker
     private void ParseBodyStatement()
     {
         if (IsKeyword("function") && !IsOperator("(", 1)) { ParseFunctionDeclaration(); return; }
-        if (IsKeyword("public") && IsKeyword("function", 1)) { ParseFunctionDeclaration(); return; }
+        if (ModifiersBeforeFunction() > 0) { ParseFunctionDeclaration(); return; }
         ParseStatement();
+    }
+
+    // The words of the language that are names for the tokenizer: they start a statement but are not commands, whatever the API lists.
+    private static readonly string[] DeclarationWords = ["private", "protected", "static", "final", "override"];
+
+    private static bool IsLanguageWord(string word) => word.Equals("import", StringComparison.OrdinalIgnoreCase);
+
+    // The count of modifier words ("public", "private", "static"...) in front of a "function" keyword at an offset; 0 when there are none
+    // or the words are not followed by "function" (then they are ordinary names).
+    private int ModifiersBeforeFunction(int offset = 0)
+    {
+        int count = 0;
+        while (count < 8)
+        {
+            Gs2Token token = Peek(offset + count);
+            bool modifier = (token.Kind == Gs2TokenKind.Keyword && token.Text == "public")
+                || (token.Kind == Gs2TokenKind.Identifier && DeclarationWords.Contains(token.Text, StringComparer.OrdinalIgnoreCase));
+            if (!modifier) break;
+            ++count;
+        }
+
+        return count > 0 && IsKeyword("function", offset + count) ? count : 0;
     }
 
     private void ParseFunctionDeclaration()
     {
-        if (IsKeyword("public")) ++index;
+        index += ModifiersBeforeFunction();
         ++index;
         if (Peek().Kind != Gs2TokenKind.Identifier) { Error(Peek(), "Expected a function name"); Synchronize(); return; }
         ++index;
         while (IsOperator(".") && Peek(1).Kind == Gs2TokenKind.Identifier) index += 2;
         if (!ExpectOperator("(", "Expected '(' after the function name")) { Synchronize(); return; }
         if (!ParseArguments(")")) { Synchronize(); return; }
-        if (IsKeyword("function") || IsKeyword("public") || IsOperator("}") || AtEnd()) return;
+        if (IsKeyword("function") || ModifiersBeforeFunction() > 0 || IsKeyword("public") || IsOperator("}") || AtEnd()) return;
         ParseStatement();
     }
 
@@ -303,7 +325,7 @@ internal sealed class Gs2SyntaxChecker
     private void SkipLegacyCommand()
     {
         Gs2Token command = Peek();
-        if (commands.Count > 0 && !commands.Contains(command.Text.ToLowerInvariant()))
+        if (commands.Count > 0 && !IsLanguageWord(command.Text) && !commands.Contains(command.Text.ToLowerInvariant()))
         {
             if (++errors > MaximumErrors) { aborted = true; return; }
             diagnostics.Add(DiagnosticSeverity.Warning, command.Start, command.End, "Unknown command '" + command.Text + "'");

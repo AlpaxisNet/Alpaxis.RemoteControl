@@ -22,7 +22,8 @@ public static partial class ScriptIntelligence
     /// What the word under the pointer is, by context: a function (of the script, of a class it joins or imports, of a weapon or
     /// NPC a finder returned, a function after <c>Class::</c>, or of the API), a member of an
     /// object with its type (from the server's tables, the Gui tables or the API), a parameter, a variable with its type and
-    /// values, an enum or one of its members, a class named by <c>import</c>, <c>join</c>, <c>::</c> or <c>new</c>, or a word of the
+    /// values, an enum or one of its members, the constructor of a type an <c>import</c> brings (after <c>new</c>), a class named by
+    /// <c>import</c>, <c>join</c>, <c>::</c> or <c>new</c> (never as missing after <c>new</c>), or a word of the
     /// language. The first block is the signature (bold); then the side, the visibility and where it comes from; then the JSDoc
     /// or the help of the member.
     /// </summary>
@@ -253,11 +254,18 @@ public static partial class ScriptIntelligence
                 : (null, null);
         }
 
-        // A word after "new": a type of the API, the Gui tables or the server's tables, else what is known of a class of that name.
-        // The server's "new" makes objects of its own types, profiles or global templates, never an object of a class, so a function
-        // of a class is never shown as a constructor.
+        // A word after "new". The server looks the type up among the types the script's imports bring first: "new Type(" of an
+        // imported class joins a new object to the class and calls the class's public function of the type's name, its
+        // constructor. Any other "new" makes an object of a type of the server, a profile or a global template, never an object of
+        // a class: a type of the API, the Gui tables or the server's tables, else what the class list knows of a class of that
+        // name, but never that such a class is missing.
         private (List<HoverBlock>?, ApiDefinition?) Constructor(string word)
         {
+            if (_model.FindImportedType(word) is { } imported)
+            {
+                return ImportedConstructor(imported, word);
+            }
+
             if (_api.Find(word) is { } definition && definition.Type.Equals("class", StringComparison.OrdinalIgnoreCase))
             {
                 return ApiHover(definition);
@@ -273,13 +281,35 @@ public static partial class ScriptIntelligence
                 return ([new HoverBlock(word, true), new HoverBlock("Object type of the server", false)], null);
             }
 
-            return (ClassBlocks(word), null);
+            return (ClassBlocks(word, claimMissing: false), null);
+        }
+
+        // The constructor of a type an import brings: the public function of the type's name in the imported class (or in what it
+        // imports and joins), read from its text. Nothing is said while the class list is not loaded, or when the function was not
+        // found (the class cannot be read, is loading, or has no such public function).
+        private (List<HoverBlock>?, ApiDefinition?) ImportedConstructor(ImportedType imported, string word)
+        {
+            if (FindConstructor(Walk, _classes, imported, word, _model.SideAt(_offset)) is not { } found)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+                return (null, null);
+            }
+
+            return FunctionBlocks(found.Function, ConstructorOrigin(imported, found), Resolved.InScriptOf(DefinitionKind.Class, found.ClassName, found.Function));
         }
 
         // Any other word: what the script has at the place, the object "this" is there, its classes, the API, the language.
         private (List<HoverBlock>?, ApiDefinition?) General(string word, int start)
         {
             ScriptSide side = _model.SideAt(start);
+
+            // A constant comes first: the server puts its value wherever its name is written, a parameter's name included.
+            if (_model.FindConstant(word, start) is { } constant)
+            {
+                Found = Resolved.OfConstant(constant);
+                return (ConstantBlocks(constant), null);
+            }
+
             if (_model.FunctionAt(start) is { } function
                 && function.Parameters.FirstOrDefault(parameter => parameter.Equals(word, StringComparison.OrdinalIgnoreCase)) is { } parameter)
             {
@@ -291,9 +321,10 @@ public static partial class ScriptIntelligence
                 return own;
             }
 
-            if (EnumHover(_model.Enums, word, "In this script") is { } scriptEnum)
+            List<EnumInfo> enums = OnSide(_model.Enums, side);
+            if (EnumHover(enums, word, "In this script") is { } scriptEnum)
             {
-                Found = MatchEnum(_model.Enums, word) is { } match ? Resolved.Enum(match.Enum, match.Member) : null;
+                Found = MatchEnum(enums, word) is { } match ? Resolved.Enum(match.Enum, match.Member) : null;
                 return (scriptEnum, null);
             }
 
@@ -322,7 +353,7 @@ public static partial class ScriptIntelligence
                 return walked;
             }
 
-            if (EnumHover(Walk.Enums(roots.Select(root => root.Name).Where(IsAskableClass).ToList()), word, "From a class the script joins or imports") is { } classEnum)
+            if (EnumHover(OnSide(Walk.Enums(roots.Select(root => root.Name).Where(IsAskableClass).ToList()), side), word, "From a class the script joins or imports") is { } classEnum)
             {
                 return (classEnum, null);
             }
@@ -417,8 +448,9 @@ public static partial class ScriptIntelligence
         }
 
         // What is known of a class by its name. Only the class list says that a class exists or not; only a script that was read
-        // says what is inside. Nothing is claimed while the list is not loaded or the script is still being read.
-        private List<HoverBlock>? ClassBlocks(string written)
+        // says what is inside. Nothing is claimed while the list is not loaded or the script is still being read. Without
+        // "claimMissing" a name the list lacks gives nothing (a name after "new" that is no class is not a missing class).
+        private List<HoverBlock>? ClassBlocks(string written, bool claimMissing = true)
         {
             string name = written ?? string.Empty;
             if (!IsAskableClass(name) || !_classes.IsListLoaded)
@@ -438,7 +470,7 @@ public static partial class ScriptIntelligence
             switch (lookup.State)
             {
                 case ClassState.Missing:
-                    return [new HoverBlock("No class named " + name + ".", false)];
+                    return claimMissing ? [new HoverBlock("No class named " + name + ".", false)] : null;
                 case ClassState.Unreadable when lookup.ExistenceUnknown:
                     // The list does not hold the name (or the source cannot tell): nothing is claimed, not even that it exists.
                     return [new HoverBlock("The script of class " + exact + " cannot be read.", false)];
@@ -507,10 +539,11 @@ public static partial class ScriptIntelligence
             return blocks;
         }
 
-        // The enum of a name, for a word after "Name.": the script's, else one of the classes it joins or imports.
+        // The enum of a name on the side of the offset, for a word after "Name.": the script's, else one of the classes it joins or imports.
         private EnumInfo? FindEnum(string name, int offset)
         {
-            foreach (EnumInfo enumeration in _model.Enums)
+            ScriptSide side = _model.SideAt(offset);
+            foreach (EnumInfo enumeration in OnSide(_model.Enums, side))
             {
                 if (enumeration.Members.Count > 0 && enumeration.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                 {
@@ -518,7 +551,7 @@ public static partial class ScriptIntelligence
                 }
             }
 
-            foreach (EnumInfo enumeration in Walk.Enums(ScriptRoots(_model, ReceiverResolver.ThisAt(_context, offset)).Select(root => root.Name).Where(IsAskableClass).ToList()))
+            foreach (EnumInfo enumeration in OnSide(Walk.Enums(ScriptRoots(_model, ReceiverResolver.ThisAt(_context, offset)).Select(root => root.Name).Where(IsAskableClass).ToList()), side))
             {
                 if (enumeration.Members.Count > 0 && enumeration.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                 {

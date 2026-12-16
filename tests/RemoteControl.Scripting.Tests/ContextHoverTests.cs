@@ -201,11 +201,12 @@ public sealed class ContextHoverTests
         // Class::function, the object of a class, the constructor and a function of a weapon a finder returned.
         Assert.Contains("Says hello.", Text("function onCreated() { Utils::hel|lo(); }", classes), StringComparison.Ordinal);
         Assert.Contains("Says hello.", Text("import Utils;\nfunction onCreated() { temp.u = new Utils(1); temp.u.hel|lo(); }", classes), StringComparison.Ordinal);
-        // Corrected (follow-up of the final review): the server's "new" never makes an object of a class, so the name after "new"
-        // shows what is known of the class, never a function of it as a constructor.
+        // The server's "new Type(" of a type an import brings calls the public function of the type's name in the imported class:
+        // that function is the constructor. Without the import, the name after "new" shows what is known of the class.
         string constructor = Text("import Utils;\nfunction onCreated() { temp.u = new Ut|ils(1); }", classes);
-        Assert.StartsWith("class Utils", constructor, StringComparison.Ordinal);
-        Assert.DoesNotContain("Constructor of class", constructor, StringComparison.Ordinal);
+        Assert.StartsWith("Utils(size)", constructor, StringComparison.Ordinal);
+        Assert.Contains("Constructor from import Utils", constructor, StringComparison.Ordinal);
+        Assert.StartsWith("class Utils", Text("function onCreated() { temp.u = new Ut|ils(1); }", classes), StringComparison.Ordinal);
         string weapon = Text("function onCreated() { findweapon(\"Bow\").fi|re(3); }", classes);
         Assert.StartsWith("fire(power)", weapon, StringComparison.Ordinal);
         Assert.Contains("From weapon Bow", weapon, StringComparison.Ordinal);
@@ -332,6 +333,78 @@ public sealed class ContextHoverTests
         Assert.Null(Hover("import No|pe;", new FakeClassSource(listLoaded: false)));
         Assert.Null(Hover("import No|pe;"));
         Assert.Null(Hover("join(\"No|pe\");"));
+    }
+
+    private const string OrmClass =
+        "/**\n * Opens the tables of a database.\n * @param {string} dbName the database\n */\npublic function ORM(dbName) {\n  this.dbName = dbName;\n  return this;\n}\n"
+        + "/** Adds an entity. */\npublic function registerEntity(entity) { }\nfunction hidden() { }\n";
+
+    private const string EntityClass = "public function Entity(tableName) { return this; }\npublic function field(name, type) { return this; }\n";
+
+    private const string Imports = "import class_gsorm.orm;\nimport class_gsorm.entity;\n";
+
+    private static FakeClassSource Orm() => new FakeClassSource().Add("class_gsorm.orm", OrmClass).Add("class_gsorm.entity", EntityClass);
+
+    [Fact]
+    public void Hover_on_the_type_of_an_import_shows_its_constructor()
+    {
+        string orm = Text(Imports + "function onCreated() { this.ORM = new O|RM(\"players\"); }", Orm());
+        Assert.StartsWith("ORM(dbName)", orm, StringComparison.Ordinal);
+        Assert.Contains("Constructor from import class_gsorm.orm", orm, StringComparison.Ordinal);
+        Assert.Contains("Opens the tables of a database.", orm, StringComparison.Ordinal);
+        Assert.Contains("dbName (string): the database", orm, StringComparison.Ordinal);
+        Assert.DoesNotContain("No class named", orm, StringComparison.Ordinal);
+        Assert.Equal("ORM", Hover(Imports + "function onCreated() { this.ORM = new O|RM(\"players\"); }", Orm())?.Definition?.Name);
+
+        // Any case, as the server compares the type; the second import brings its own type.
+        Assert.StartsWith("ORM(dbName)", Text(Imports + "function onCreated() { temp.o = new o|rm(\"x\"); }", Orm()), StringComparison.Ordinal);
+        Assert.StartsWith("Entity(tableName)", Text(Imports + "function onCreated() { temp.o = new Ent|ity(\"t\"); }", Orm()), StringComparison.Ordinal);
+
+        // The class path of the import still names the class.
+        Assert.StartsWith("class class_gsorm.orm", Text("import class_gsorm.o|rm;\nfunction onCreated() { }", Orm()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Hover_on_the_type_of_an_import_claims_nothing_it_cannot_read()
+    {
+        // The class cannot be read, is still loading, is not in the list, or the list is not loaded: nothing is claimed.
+        foreach (FakeClassSource classes in new[]
+        {
+            new FakeClassSource().Locked("class_gsorm.orm"),
+            new FakeClassSource().Loading("class_gsorm.orm"),
+            new FakeClassSource().Empty("class_gsorm.orm"),
+            new FakeClassSource(),
+            new FakeClassSource(listLoaded: false).Add("class_gsorm.orm", OrmClass),
+        })
+        {
+            Assert.Null(Hover(Imports + "function onCreated() { this.ORM = new O|RM(\"players\"); }", classes));
+        }
+
+        Assert.Null(Hover(Imports + "function onCreated() { this.ORM = new O|RM(\"players\"); }"));
+
+        // A readable class without a public function of the type's name: no constructor is claimed.
+        var hidden = new FakeClassSource().Add("class_gsorm.orm", "function ORM(dbName) { return this; }\npublic function other() { }");
+        Assert.Null(Hover(Imports + "function onCreated() { this.ORM = new O|RM(\"players\"); }", hidden));
+
+        // A "new Name(" that no import brings and no table knows never says that a class is missing.
+        Assert.Null(Hover("function onCreated() { temp.o = new No|pe(); }", new FakeClassSource()));
+        Assert.Null(Hover("function onCreated() { this.ORM = new O|RM(\"players\"); }", Orm()));
+    }
+
+    [Fact]
+    public void Hover_on_a_member_of_the_object_of_an_imported_constructor()
+    {
+        string member = Text(Imports + "function onCreated() {\n  this.ORM = new ORM(\"players\");\n  this.ORM.regis|terEntity(1);\n}", Orm());
+        Assert.StartsWith("registerEntity(entity)", member, StringComparison.Ordinal);
+        Assert.Contains("From class class_gsorm.orm", member, StringComparison.Ordinal);
+        Assert.Contains("Adds an entity.", member, StringComparison.Ordinal);
+
+        string field = Text(Imports + "function onCreated() {\n  temp.o = new Entity(\"t\");\n  temp.o.fi|eld(\"a\", \"b\");\n}", Orm());
+        Assert.StartsWith("field(name, type)", field, StringComparison.Ordinal);
+
+        // A function that is not public is not reached from outside the object; an unreadable class gives nothing.
+        Assert.Null(Hover(Imports + "function onCreated() {\n  this.ORM = new ORM(\"players\");\n  this.ORM.hid|den();\n}", Orm()));
+        Assert.Null(Hover(Imports + "function onCreated() {\n  this.ORM = new ORM(\"players\");\n  this.ORM.regis|terEntity(1);\n}", new FakeClassSource().Locked("class_gsorm.orm")));
     }
 
     // A source that answers every name with a defaulted lookup, against its own contract.

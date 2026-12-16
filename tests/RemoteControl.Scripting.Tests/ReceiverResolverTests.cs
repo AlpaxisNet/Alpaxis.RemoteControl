@@ -69,6 +69,34 @@ public sealed class ReceiverResolverTests
     }
 
     [Fact]
+    public void The_object_of_an_imported_constructor_is_of_the_imported_class()
+    {
+        const string imports = "import class_gsorm.orm;\nimport class_gsorm.entity;\n";
+        foreach (string text in new[]
+        {
+            imports + "function onCreated() { this.ORM = new ORM(\"players\"); this.ORM.| }",
+            imports + "function onCreated() { this.ORM = new orm(\"players\"); }\nfunction later() { this.ORM.| }",
+            imports + "function onCreated() { temp.o = new ORM(\"x\"); temp.o.| }",
+            imports + "function onCreated() { new ORM(\"x\").| }",
+        })
+        {
+            Receiver receiver = Known(text);
+            Assert.Equal(ReceiverKind.Class, receiver.Kind);
+            Assert.Equal("class_gsorm.orm", receiver.Name);
+        }
+
+        Assert.Equal("class_gsorm.entity", Known(imports + "function onCreated() { temp.e = new Entity(\"t\"); temp.e.| }").Name);
+
+        // Without the import the name is only the name written (as before), and the class source is never asked here.
+        Receiver plain = Known("function onCreated() { temp.o = new ORM(\"x\"); temp.o.| }");
+        Assert.Equal(ReceiverKind.Class, plain.Kind);
+        Assert.Equal("ORM", plain.Name);
+
+        // A Gui control stays a Gui control.
+        Assert.Equal(ReceiverKind.Gui, Known("//#CLIENTSIDE\nfunction onCreated() { temp.w = new GuiWindowCtrl(\"w\"); temp.w.| }").Kind);
+    }
+
+    [Fact]
     public void Player_scope_resolves_to_player()
     {
         Receiver player = Known("function onCreated() { player.| }");

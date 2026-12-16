@@ -232,6 +232,11 @@ public sealed class ContextSignatureTests
             Required("function onCreated() {\n  temp.o = new Utils();\n  temp.o.formatPrice(1, |", classes).Definition.Signature);
         Assert.Null(Sig("function onCreated() {\n  temp.o = new Utils(1, |", classes));
 
+        // With "import Utils;" the server calls the class's public function of the type's name: its signature is the constructor's.
+        SignatureHelpResult constructor = Required("import Utils;\nfunction onCreated() {\n  temp.o = new Utils(1, |", classes);
+        Assert.Equal("Utils(first, second)", constructor.Definition.Signature);
+        Assert.Equal("second", ActiveText(constructor));
+
         // A private function is not brought by an import, and a documented function without parameters is shown.
         Assert.Null(Sig("import Utils;\nfunction onCreated() {\n  hidden(|", classes));
         const string documented = "/** Says hi. */\nfunction hi() { }\nfunction quiet() { }\nfunction onCreated() {\n  ";

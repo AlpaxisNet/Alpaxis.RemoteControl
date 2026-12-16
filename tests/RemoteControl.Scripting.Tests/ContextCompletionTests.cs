@@ -243,12 +243,76 @@ public sealed class ContextCompletionTests
         string[] names = Names("import Shop;\nimport Tools;\nfunction onCreated() {\n  temp.s = new |\n}", classes);
         Assert.Contains("GuiWindowCtrl", names);
 
-        // Corrected (follow-up of the final review): the server's "new" never makes an object of a class, so an imported class
-        // with a function of its own name is not offered after "new" any more.
-        Assert.DoesNotContain("Shop", names);
+        // The server's "new Type(" of a type an import brings calls the class's public function of the type's name (its
+        // constructor): that one is offered. A class without such a function offers nothing, and no other function is offered.
+        Assert.Contains("Shop", names);
         Assert.DoesNotContain("Tools", names);
         Assert.DoesNotContain("echo", names);
         Assert.DoesNotContain("buy", names);
+    }
+
+    private const string OrmClass =
+        "/**\n * Opens the tables of a database.\n * @param {string} dbName the database\n */\npublic function ORM(dbName) {\n  this.dbName = dbName;\n  return this;\n}\n"
+        + "/** Adds an entity. */\npublic function registerEntity(entity) { }\nfunction hidden() { }\n";
+
+    private const string EntityClass = "public function Entity(tableName) { return this; }\npublic function field(name, type) { return this; }\n";
+
+    private const string Imports = "import class_gsorm.orm;\nimport class_gsorm.entity;\n";
+
+    [Fact]
+    public void After_new_offers_the_constructors_of_the_imported_classes()
+    {
+        var classes = new FakeClassSource().Add("class_gsorm.orm", OrmClass).Add("class_gsorm.entity", EntityClass).Add("Other", "public function Other() { }");
+        CompletionResult? result = Complete(Imports + "function onCreated() {\n  this.ORM = new |\n}", classes);
+        Assert.NotNull(result);
+        string[] names = result.Items.Select(item => item.InsertText).ToArray();
+        Assert.Contains("ORM", names);
+        Assert.Contains("Entity", names);
+        Assert.Contains("GuiWindowCtrl", names);
+        Assert.DoesNotContain("registerEntity", names);
+        Assert.DoesNotContain("Other", names);
+        CompletionItem orm = result.Items.First(item => item.InsertText == "ORM");
+        Assert.Contains("dbName", orm.Label + orm.Info + orm.Summary, StringComparison.Ordinal);
+        Assert.Equal(["dbName"], orm.Definition?.Parameters);
+
+        // Ranked with the rest: what is typed narrows the list as everywhere else.
+        string[] typed = Names(Imports + "function onCreated() {\n  this.ORM = new OR|\n}", classes);
+        Assert.Equal("ORM", typed[0]);
+
+        // A class that cannot be read, or an import without a class, offers nothing.
+        var locked = new FakeClassSource().Locked("class_gsorm.orm");
+        string[] none = Names(Imports + "function onCreated() {\n  this.ORM = new |\n}", locked);
+        Assert.DoesNotContain("ORM", none);
+        Assert.DoesNotContain("Entity", none);
+    }
+
+    [Fact]
+    public void The_object_of_an_imported_constructor_completes_the_functions_of_its_class()
+    {
+        var classes = new FakeClassSource().Add("class_gsorm.orm", OrmClass).Add("class_gsorm.entity", EntityClass + "join(\"base_entity\");\n")
+            .Add("base_entity", "public function save() { }\nfunction internal() { }\n");
+        string[] orm = Names(Imports + "function onCreated() {\n  this.ORM = new ORM(\"players\");\n  this.ORM.|\n}", classes);
+        Assert.Contains("registerEntity", orm);
+        Assert.Contains("ORM", orm);
+        Assert.DoesNotContain("hidden", orm);
+
+        string[] entity = Names(Imports + "function onCreated() {\n  temp.o = new Entity(\"t\");\n  temp.o.|\n}", classes);
+        Assert.Contains("field", entity);
+        Assert.Contains("save", entity);
+        Assert.DoesNotContain("registerEntity", entity);
+
+        // Elsewhere in the script, through the variable of the script.
+        string[] later = Names(Imports + "function onCreated() {\n  this.ORM = new ORM(\"players\");\n}\nfunction onLater() {\n  this.ORM.|\n}", classes);
+        Assert.Contains("registerEntity", later);
+
+        // Without the import the name is no class of the script: nothing of class_gsorm.orm is offered.
+        string[] plain = Names("function onCreated() {\n  this.ORM = new ORM(\"players\");\n  this.ORM.|\n}", classes);
+        Assert.DoesNotContain("registerEntity", plain);
+
+        // An unreadable imported class offers nothing.
+        var locked = new FakeClassSource().Locked("class_gsorm.orm");
+        CompletionResult? nothing = Complete(Imports + "function onCreated() {\n  this.ORM = new ORM(\"players\");\n  this.ORM.|\n}", locked);
+        Assert.True(nothing is null || nothing.Items.All(item => item.InsertText != "registerEntity"));
     }
 
     [Fact]

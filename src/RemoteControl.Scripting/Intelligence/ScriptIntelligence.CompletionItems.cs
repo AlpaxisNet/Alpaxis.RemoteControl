@@ -12,6 +12,9 @@ public static partial class ScriptIntelligence
     // The most members of an enum its item lists.
     private const int MaxEnumMembersShown = 20;
 
+    // The longest value of a constant shown.
+    private const int MaxConstantValueShown = 120;
+
     /// <summary>
     /// The candidates of one request. A name is taken once (without case), the first time it is added, so what is added first
     /// wins: the callers add the nearest things first. A candidate that does not match what was typed is dropped. The kept ones
@@ -204,6 +207,21 @@ public static partial class ScriptIntelligence
         string summary = member.Name + (member.Value is { Length: > 0 } value ? " = " + value : string.Empty) + "\nMember of " + owner;
         return new CompletionItem(member.Name, member.Name, CompletionItemKind.Enum, "Enum member", owner.ToUpperInvariant(), summary, summary, null);
     }
+
+    // A constant of the script: its declaration as the signature, its type and value, then its comment.
+    private static CompletionItem ConstantItem(ConstantInfo constant)
+    {
+        string info = "Constant  SCRIPT" + (constant.Type.Length > 0 ? "\nType: " + constant.Type : string.Empty)
+            + "\nValue: " + ConstantValue(constant) + (constant.Doc.Length > 0 ? "\n" + constant.Doc : string.Empty);
+        string summary = ConstantSignature(constant) + (constant.Doc.Length > 0 ? "\n" + constant.Doc : string.Empty);
+        return new CompletionItem(constant.Name, constant.Name, CompletionItemKind.Constant, "Constant", "SCRIPT", info, summary, null);
+    }
+
+    // "const NAME = value" on one line, the value cut to a length a list or a hover can show.
+    private static string ConstantSignature(ConstantInfo constant) => "const " + constant.Name + " = " + ConstantValue(constant);
+
+    private static string ConstantValue(ConstantInfo constant) =>
+        Clip(string.Join(' ', constant.Value.Split(['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)), MaxConstantValueShown);
 
     private static CompletionItem KeywordItem(string keyword)
     {

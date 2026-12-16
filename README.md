@@ -81,8 +81,11 @@ runs without a window ([docs/MCP.md](docs/MCP.md#without-a-desktop)).
 
 ## Script editor
 
-The editor knows the scope, the object and the classes a script imports or joins, which it reads from the server when it needs them,
-and the members the game server really has ([docs/SERVER-TABLES.md](docs/SERVER-TABLES.md)). Where it cannot tell, it offers
+The editor knows the scope, the object and the classes a script imports or joins (with the constructor that `new Type(` calls in a
+class brought by `import path.class_type;`, and the functions of the object it makes), which it reads from the server when it needs them,
+and the members the game server really has ([docs/SERVER-TABLES.md](docs/SERVER-TABLES.md)). The constants a script declares
+(`const NAME = value;`) are offered and described from their declaration on, never those of another script; a constant or an enum
+is known only in the part of the script it is declared in (before or after `//#CLIENTSIDE`), as the server compiles them. Where it cannot tell, it offers
 nothing rather than guess. Everything needs the option `lsp` ("LSP / autocomplete"); each part has a switch under Options > Script >
 "Script intelligence", all on by default:
 

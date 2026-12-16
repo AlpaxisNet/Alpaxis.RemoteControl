@@ -15,8 +15,6 @@ public static partial class ScriptIntelligence
     private const int ClassGroup = 3;
     private const int ApiGroup = 4;
 
-    // The most imports looked at for "new".
-
     private static readonly string[] Keywords =
     [
         "if", "else", "elseif", "for", "while", "do", "switch", "case", "default", "with", "new", "return", "break", "continue",
@@ -130,12 +128,21 @@ public static partial class ScriptIntelligence
             return Result(sink, prefixStart, typed);
         }
 
-        // After "new": the Gui controls first, then the classes of the API. The server's "new" never makes an object of a class of
-        // the server, so no class is offered there.
+        // After "new": the constructors the script's imports bring (the imported class's public function of the type's name, which
+        // the server calls), the Gui controls, then the classes of the API. Any other class of the server is not offered: "new"
+        // makes no object of a class it has not imported.
         private CompletionResult Constructible(int prefixStart, string typed)
         {
             var sink = new Sink(typed, _cancellationToken, _context.Usage);
             ScriptSide side = _model.SideAt(_caret);
+
+            foreach (ImportedType imported in _model.ImportedTypes.Take(MaxImportedConstructors))
+            {
+                if (FindConstructor(Walk, _classes, imported, imported.TypeName, side) is { } found)
+                {
+                    sink.Add(found.Function.Name, ClassGroup, () => FunctionItem(found.Function, found.ClassName, CompletionItemKind.Function));
+                }
+            }
 
             foreach (string name in GuiCatalog.ControlTypeNames.Append("GuiControlProfile"))
             {
@@ -342,6 +349,15 @@ public static partial class ScriptIntelligence
             AddVariables(sink, _model.MembersVisibleAt("temp", _caret), typed);
             AddVariables(sink, _model.MembersVisibleAt("this", _caret), typed);
 
+            // The constants of this part of the script declared before the caret, ranked with the variables. Those of a class the
+            // script joins or imports are never offered: the server puts a constant's value in when it compiles the script that
+            // declares it, so another script's constants are unknown names here.
+            foreach (ConstantInfo constant in _model.ConstantsKnownAt(_caret))
+            {
+                // The item shows the value the server puts there: that of the last declaration of the name.
+                sink.Add(constant.Name, VariableGroup, () => ConstantItem(_model.FindConstant(constant.Name, _caret) ?? constant));
+            }
+
             // Inside "with (expression)" and a Gui block, what that object has is written without "this.".
             Receiver? self = ReceiverResolver.ThisAt(_context, _caret);
             _cancellationToken.ThrowIfCancellationRequested();
@@ -351,10 +367,10 @@ public static partial class ScriptIntelligence
             }
 
             AddScriptFunctions(sink, side);
-            AddEnums(sink, _model.Enums, "SCRIPT", ScriptGroup);
+            AddEnums(sink, OnSide(_model.Enums, side), "SCRIPT", ScriptGroup);
             List<(string Name, bool Joined)> roots = ScriptRoots(self);
             AddWalked(sink, roots, side);
-            AddEnums(sink, Walk.Enums(roots.Select(root => root.Name)), "CLASS", ClassGroup);
+            AddEnums(sink, OnSide(Walk.Enums(roots.Select(root => root.Name)), side), "CLASS", ClassGroup);
 
             foreach (ApiDefinition definition in _api.Definitions)
             {
@@ -498,10 +514,11 @@ public static partial class ScriptIntelligence
             }
         }
 
-        // The enum of a name: the script's, else one of the classes it joins or imports.
+        // The enum of a name on the side of the caret: the script's, else one of the classes it joins or imports.
         private EnumInfo? FindEnum(string name)
         {
-            foreach (EnumInfo enumeration in _model.Enums)
+            ScriptSide side = _model.SideAt(_caret);
+            foreach (EnumInfo enumeration in OnSide(_model.Enums, side))
             {
                 if (enumeration.Members.Count > 0 && enumeration.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                 {
@@ -509,7 +526,7 @@ public static partial class ScriptIntelligence
                 }
             }
 
-            foreach (EnumInfo enumeration in Walk.Enums(ScriptRoots(ReceiverResolver.ThisAt(_context, _caret)).Select(root => root.Name)))
+            foreach (EnumInfo enumeration in OnSide(Walk.Enums(ScriptRoots(ReceiverResolver.ThisAt(_context, _caret)).Select(root => root.Name)), side))
             {
                 if (enumeration.Members.Count > 0 && enumeration.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                 {
@@ -554,6 +571,11 @@ public static partial class ScriptIntelligence
 
         return roots;
     }
+
+    // The enums declared on a side. The server compiles the part before //#CLIENTSIDE and the part after it as two scripts, so an
+    // enum is known only in its own part.
+    private static List<EnumInfo> OnSide(IReadOnlyList<EnumInfo> enums, ScriptSide side) =>
+        enums.Where(enumeration => enumeration.Side == side).ToList();
 
     // Whether the API marks a definition as an event: a name "on" + capital, typed as an event or a function.
     private static bool IsEventDefinition(ApiDefinition definition)
