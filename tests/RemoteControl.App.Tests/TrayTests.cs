@@ -1,4 +1,7 @@
+using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using RemoteControl.App.Tray;
 using RemoteControl.Ui.Shell;
 
@@ -34,7 +37,7 @@ public sealed class TrayMenuModelTests
         Assert.Equal(TrayCommand.SignOutSession, menu[4].Command);
         TrayMenuEntry primary = Assert.Single(menu[5].Items);
         Assert.Equal(TrayCommand.TogglePrimary, primary.Command);
-        Assert.False(primary.Checked);
+        Assert.True(primary.Checked);
         Assert.Equal("Classic: 1 player", TrayMenuModel.ToolTip(state));
     }
 
@@ -52,11 +55,11 @@ public sealed class TrayMenuModelTests
         Assert.Equal(new[]
         {
             "Open", "Server List", "Sign out", "Latest Private Message", "-",
-            "[*] Alpha", "Sign out [*] Alpha", "Beta", "Sign out Beta", "Gamma (disconnected)", "Sign out Gamma (disconnected)",
+            "Alpha", "Sign out Alpha", "Beta", "Sign out Beta", "Gamma (disconnected)", "Sign out Gamma (disconnected)",
             "Primary Windows", "Check for Updates", "-", "Quit",
         }, Labels(menu));
-        Assert.Equal(new bool?[] { false, true, false }, menu.Where(entry => entry.Command == TrayCommand.ShowSession).Select(entry => entry.Checked).ToArray());
-        Assert.Equal(new bool?[] { true, false, false }, menu[11].Items.Select(entry => entry.Checked).ToArray());
+        Assert.Equal(new bool?[] { true, true, false }, menu.Where(entry => entry.Command == TrayCommand.ShowSession).Select(entry => entry.Checked).ToArray());
+        Assert.Equal(new bool?[] { true, true, false }, menu[11].Items.Select(entry => entry.Checked).ToArray());
         Assert.Equal(new[] { 0, 1, 2 }, menu[11].Items.Select(entry => entry.Session).ToArray());
         Assert.Equal("Beta: 12 players", TrayMenuModel.ToolTip(state));
     }
@@ -74,9 +77,9 @@ public sealed class TrayMenuModelTests
     [Fact]
     public void The_signature_changes_with_the_menu_only()
     {
-        var one = new TrayMenuState([Session("A", active: true)]);
-        var same = new TrayMenuState([Session("A", active: true, players: 40)]);
-        var other = new TrayMenuState([Session("A", active: true, primary: true)]);
+        var one = new TrayMenuState([Session("A", active: true), Session("B")]);
+        var same = new TrayMenuState([Session("A", active: true, players: 40), Session("B")]);
+        var other = new TrayMenuState([Session("A", active: true), Session("B", primary: true)]);
 
         Assert.Equal(TrayMenuModel.Signature(TrayMenuModel.Build(one)), TrayMenuModel.Signature(TrayMenuModel.Build(same)));
         Assert.NotEqual(TrayMenuModel.Signature(TrayMenuModel.Build(one)), TrayMenuModel.Signature(TrayMenuModel.Build(other)));
@@ -141,6 +144,103 @@ public sealed class TrayControllerTests
     }
 
     [AvaloniaFact]
+    public async Task A_right_click_toggle_of_a_session_entry_adds_and_removes_its_dot()
+    {
+        using var rig = new Rig();
+        SessionContext alpha = await rig.Harness.ConnectedAsync("Alpha");
+        SessionContext beta = await rig.Harness.ConnectedAsync("Beta");
+        rig.Icon.Choose("Alpha");
+        TrayMenuEntry entry = rig.Icon.Menu.Single(item => item.Command == TrayCommand.ShowSession && item.Label == "Beta");
+
+        rig.Icon.Invoke!(entry with { Command = TrayCommand.TogglePrimary });
+
+        Assert.Same(alpha, rig.Harness.Shell.ActiveSession);
+        Assert.Contains(beta, rig.Harness.Shell.PrimarySessions);
+        Assert.Equal(new bool?[] { true, true }, rig.Icon.Menu.Where(item => item.Command == TrayCommand.ShowSession).Select(item => item.Checked).ToArray());
+
+        rig.Icon.Invoke!(entry with { Command = TrayCommand.TogglePrimary });
+
+        Assert.DoesNotContain(beta, rig.Harness.Shell.PrimarySessions);
+        Assert.Equal(new bool?[] { true, false }, rig.Icon.Menu.Where(item => item.Command == TrayCommand.ShowSession).Select(item => item.Checked).ToArray());
+    }
+
+    [AvaloniaFact]
+    public void The_real_icon_updates_the_shown_items_when_only_a_dot_changes()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "rc-tray-" + Guid.NewGuid().ToString("N"));
+        using var icon = new AvaloniaTrayIcon(Avalonia.Application.Current!, new RemoteControl.Core.AppPaths(folder, folder), new RemoteControl.Core.AppLog(), () => true);
+        var chosen = new List<TrayMenuEntry>();
+        icon.SetMenu(TrayMenuModel.Build(new TrayMenuState([new("Alpha", true, false, false, true, false, 0), new("Beta", true, false, false, false, false, 0)])), chosen.Add);
+        Avalonia.Controls.NativeMenu shown = Avalonia.Controls.TrayIcon.GetIcons(Avalonia.Application.Current!)![0].Menu!;
+        Avalonia.Controls.NativeMenuItem beta = shown.Items.OfType<Avalonia.Controls.NativeMenuItem>().Single(item => item.Header == "Beta");
+        Assert.False(beta.IsChecked);
+
+        icon.SetMenu(TrayMenuModel.Build(new TrayMenuState([new("Alpha", true, false, false, true, false, 0), new("Beta", true, false, true, false, false, 0)])), chosen.Add);
+
+        Assert.Same(shown, Avalonia.Controls.TrayIcon.GetIcons(Avalonia.Application.Current!)![0].Menu);
+        Assert.True(beta.IsChecked);
+        Assert.True(shown.Items.OfType<Avalonia.Controls.NativeMenuItem>().Single(item => item.Header == "Alpha").IsChecked);
+    }
+
+    private sealed class TestTrayPopupRoot : Avalonia.Controls.Window;
+
+    private sealed class TrayPresenter : Avalonia.Controls.MenuFlyoutPresenter
+    {
+        private static readonly System.Reflection.MethodInfo Create = typeof(Avalonia.Controls.Menu).Assembly.GetType("Avalonia.Controls.NativeMenuBarPresenter")!.GetMethod("CreateContainerForNativeItem", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!;
+
+        protected override Type StyleKeyOverride => typeof(Avalonia.Controls.MenuFlyoutPresenter);
+
+        protected override Avalonia.Controls.Control CreateContainerForItemOverride(object? item, int index, object? recycleKey) =>
+            (Avalonia.Controls.Control?)Create.Invoke(null, [item, index, recycleKey]) ?? base.CreateContainerForItemOverride(item, index, recycleKey);
+    }
+
+    [AvaloniaFact]
+    public async Task Right_clicks_in_the_tray_popup_add_and_remove_dots_without_changing_the_active_session()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "rc-tray-" + Guid.NewGuid().ToString("N"));
+        using var harness = new ShellHarness();
+        using var icon = new AvaloniaTrayIcon(Avalonia.Application.Current!, new RemoteControl.Core.AppPaths(folder, folder), new RemoteControl.Core.AppLog(), () => true);
+        using var controller = new TrayController(harness.Shell, icon, new FakeTimers());
+        SessionContext pulse = await harness.ConnectedAsync("N-Pulse");
+        SessionContext zodiac = await harness.ConnectedAsync("Zodiac Dev");
+        Assert.Same(zodiac, harness.Shell.ActiveSession);
+        Avalonia.Controls.NativeMenu menu = Avalonia.Controls.TrayIcon.GetIcons(Avalonia.Application.Current!)![0].Menu!;
+        var popup = new TestTrayPopupRoot { Width = 300, Height = 400, Content = new TrayPresenter { ItemsSource = menu.Items } };
+        popup.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Avalonia.Controls.MenuItem Shown(string header) => popup.GetVisualDescendants().OfType<Avalonia.Controls.MenuItem>().First(item => item.Header as string == header);
+        void RightClick(string header)
+        {
+            Avalonia.Controls.MenuItem item = Shown(header);
+            Avalonia.Point point = item.TranslatePoint(new Avalonia.Point(10, item.Bounds.Height / 2), popup)!.Value;
+            popup.MouseDown(point, Avalonia.Input.MouseButton.Right);
+            popup.MouseUp(point, Avalonia.Input.MouseButton.Right);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+        Assert.False(Shown("N-Pulse").IsChecked);
+        Assert.True(Shown("Zodiac Dev").IsChecked);
+
+        RightClick("N-Pulse");
+
+        Assert.Same(zodiac, harness.Shell.ActiveSession);
+        Assert.Contains(pulse, harness.Shell.PrimarySessions);
+        Assert.True(Shown("N-Pulse").IsChecked);
+        Assert.True(Shown("Zodiac Dev").IsChecked);
+
+        RightClick("Zodiac Dev");
+
+        Assert.Same(zodiac, harness.Shell.ActiveSession);
+        Assert.True(Shown("Zodiac Dev").IsChecked);
+
+        RightClick("N-Pulse");
+
+        Assert.DoesNotContain(pulse, harness.Shell.PrimarySessions);
+        Assert.False(Shown("N-Pulse").IsChecked);
+        Assert.True(Shown("Zodiac Dev").IsChecked);
+        popup.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Menu_entries_show_sign_out_mark_primary_and_quit()
     {
         using var rig = new Rig();
@@ -155,13 +255,13 @@ public sealed class TrayControllerTests
         TrayMenuEntry primary = rig.Icon.Menu.Single(entry => entry.Command == TrayCommand.Submenu).Items[1];
         rig.Icon.Invoke!(primary);
         Assert.Contains(beta, rig.Harness.Shell.PrimarySessions);
-        Assert.NotNull(FakeTrayIcon.Find(rig.Icon.Menu, "[*] Beta"));
+        Assert.True(FakeTrayIcon.Find(rig.Icon.Menu, "Beta")?.Checked);
 
         rig.Icon.Choose("Sign out");
         Assert.True(alpha.IsEnded);
         Assert.Same(beta, rig.Harness.Shell.ActiveSession);
 
-        rig.Icon.Choose("Sign out [*] Beta");
+        rig.Icon.Choose("Sign out Beta");
         Assert.True(beta.IsEnded);
         Assert.Contains("ShowLogin", rig.Harness.Start.Calls);
 

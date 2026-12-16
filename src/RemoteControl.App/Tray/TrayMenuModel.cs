@@ -24,13 +24,13 @@ internal enum TrayCommand
     /// <summary>"Latest Private Message": the window of the latest PM not looked at yet.</summary>
     LatestPrivateMessage,
 
-    /// <summary>A session's entry: makes it the active session and shows its main window.</summary>
+    /// <summary>A session's entry: makes it the active session and shows its main window; a right click marks it primary or not.</summary>
     ShowSession,
 
     /// <summary>"Sign out &lt;server&gt;".</summary>
     SignOutSession,
 
-    /// <summary>Marks a session as primary or not (the <c>[*]</c> marker).</summary>
+    /// <summary>Marks a session as primary or not (the dot of its entry).</summary>
     TogglePrimary,
 
     /// <summary>"Check for Updates".</summary>
@@ -83,20 +83,18 @@ internal sealed record TrayMenuState(IReadOnlyList<TraySessionState> Sessions)
 /// </summary>
 /// <remarks>
 /// <para>The entries of the StatusNotifier and Windows menus of the C++: <c>Open</c>, <c>Server List</c> (while the active session's
-/// NC is logged in), <c>Sign out</c> (with an active session), then per session <c>[*] &lt;server&gt;</c> and
-/// <c>Sign out [*] &lt;server&gt;</c>, and <c>Quit</c>.</para>
-/// <para>Differences: the active session is ticked; "Latest Private Message" is in the menu while a PM is unread (the C++ had it on
-/// the double click only, which is kept); the primary marker is set in a "Primary Windows" submenu of check boxes, because a native
-/// menu has no right click inside it (the Windows C++ toggled it by right-clicking an entry); a session whose connection dropped is
-/// listed with "(disconnected)" so that it can still be shown or signed out (the C++ hid it from the menu).</para>
+/// NC is logged in), <c>Sign out</c> (with an active session), then per session <c>&lt;server&gt;</c> and
+/// <c>Sign out &lt;server&gt;</c>, and <c>Quit</c>.</para>
+/// <para>The entries of the active session and of the primary sessions have a dot (the windows a click on the icon shows and hides
+/// together), and right-clicking an entry marks or unmarks it as primary, as the Windows C++ did; the "Primary
+/// Windows" submenu of check boxes does the same where the menu has no right click (the StatusNotifier menu on Linux). "Latest Private
+/// Message" is in the menu while a PM is unread (the C++ had it on the double click only, which is kept); a session whose connection
+/// dropped is listed with "(disconnected)" so that it can still be shown or signed out (the C++ hid it from the menu).</para>
 /// </remarks>
 internal static class TrayMenuModel
 {
     /// <summary>The longest tool tip, as the C++ cut it.</summary>
     public const int MaximumToolTipLength = 64;
-
-    /// <summary>The primary marker.</summary>
-    public const string PrimaryMarker = "[*] ";
 
     /// <summary>Makes the menu.</summary>
     /// <param name="state">The sessions.</param>
@@ -116,12 +114,12 @@ internal static class TrayMenuModel
             {
                 TraySessionState session = state.Sessions[index];
                 string label = SessionLabel(session);
-                entries.Add(new TrayMenuEntry(TrayCommand.ShowSession, label, index, session.Active));
+                entries.Add(new TrayMenuEntry(TrayCommand.ShowSession, label, index, session.Active || session.Primary));
                 entries.Add(new TrayMenuEntry(TrayCommand.SignOutSession, "Sign out " + label, index));
             }
             var primary = new List<TrayMenuEntry>();
             for (int index = 0; index < state.Sessions.Count; index++)
-                primary.Add(new TrayMenuEntry(TrayCommand.TogglePrimary, state.Sessions[index].Name, index, state.Sessions[index].Primary));
+                primary.Add(new TrayMenuEntry(TrayCommand.TogglePrimary, state.Sessions[index].Name, index, state.Sessions[index].Active || state.Sessions[index].Primary));
             entries.Add(new TrayMenuEntry(TrayCommand.Submenu, "Primary Windows", Children: primary));
         }
         entries.Add(new TrayMenuEntry(TrayCommand.CheckForUpdates, "Check for Updates"));
@@ -130,13 +128,13 @@ internal static class TrayMenuModel
         return entries;
     }
 
-    /// <summary>A session's label: the primary marker, the server's name, and "(disconnected)" when its connection dropped.</summary>
+    /// <summary>A session's label: the server's name, and "(disconnected)" when its connection dropped (the dot of the entry marks a primary session).</summary>
     /// <param name="session">The session.</param>
     /// <returns>The label.</returns>
     public static string SessionLabel(TraySessionState session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        return (session.Primary ? PrimaryMarker : string.Empty) + session.Name + (session.Connected ? string.Empty : " (disconnected)");
+        return session.Name + (session.Connected ? string.Empty : " (disconnected)");
     }
 
     /// <summary>
