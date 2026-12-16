@@ -53,6 +53,9 @@ public sealed class FakeFileBrowser : IRcFileBrowser
     /// <summary>When set, answers downloads instead of <see cref="RemoteFiles"/> (return <c>null</c> for a failure).</summary>
     public Func<string, Task<byte[]?>>? DownloadHandler { get; set; }
 
+    /// <summary>When set, an upload is recorded and stored at once but its task completes only after the task this returns (a slow server).</summary>
+    public Func<string, Task>? UploadHold { get; set; }
+
     /// <inheritdoc />
     public IReadOnlyList<FileBrowserFolder> Folders => FolderList;
 
@@ -129,7 +132,14 @@ public sealed class FakeFileBrowser : IRcFileBrowser
         bool refused = answer is not null && answer.StartsWith("Could not upload", StringComparison.Ordinal);
         if (!refused) RemoteFiles[path] = bytes;
         if (answer is not null) _session.RaiseFileBrowserMessage(answer);
-        return result;
+        Func<string, Task>? hold = UploadHold;
+        return hold is null ? result : HeldAsync(hold(path), result.Result);
+    }
+
+    private static async Task<bool> HeldAsync(Task hold, bool sent)
+    {
+        await hold.ConfigureAwait(false);
+        return sent;
     }
 
     private string? AnswerFor(string path, byte[] bytes)

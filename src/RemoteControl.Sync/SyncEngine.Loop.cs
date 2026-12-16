@@ -15,6 +15,12 @@ public sealed partial class SyncEngine
         public CancellationTokenSource Cancellation { get; } = cancellation;
 
         public CancellationToken Token => Cancellation.Token;
+
+        /// <summary>
+        /// Whether the loop is between passes, waiting for work or the next tick. A pass takes its requests (<c>_pullRequested</c>,
+        /// <c>_pushRequested</c>, <c>_fullRescan</c>) when it starts, so the flags alone look idle while it still scans and uploads.
+        /// </summary>
+        public bool Waiting { get; set; }
     }
 
     private bool CanRun()
@@ -180,7 +186,16 @@ public sealed partial class SyncEngine
                     CompleteIdleWaiters();
                 }
 
-                await WaitAsync(run);
+                run.Waiting = true;
+                try
+                {
+                    await WaitAsync(run);
+                }
+                finally
+                {
+                    run.Waiting = false;
+                }
+
                 Tick();
             }
         }

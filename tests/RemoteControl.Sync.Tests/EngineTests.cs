@@ -234,6 +234,34 @@ public sealed class EngineTests
     }
 
     [Fact]
+    public async Task WhenIdleWaitsForAPassUnderWay()
+    {
+        // Upload only skips the pull, so the push pass takes every request as it starts: an idle check made while it still uploads
+        // (a caller that asks after the pass began) must wait for the end of the pass.
+        await using SyncHarness harness = await SyncHarness.CreateAsync(new SyncSettings { Scripts = false, Files = true, Direction = SyncDirection.TwoWay }, StandardServer());
+        await harness.SyncNowAsync();
+        harness.Engine.UpdateSettings(settings => settings with { Direction = SyncDirection.UploadOnly });
+        await harness.OnContext(harness.Session.ClearCalls);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Session.FakeSyncFileBrowser.UploadHold = _ => release.Task;
+        harness.WriteLocal("files/levels/a.nw", "abcd");
+
+        await harness.OnContext(harness.SyncCaches);
+        harness.Engine.SyncNow();
+        await harness.WaitUntilAsync(() => harness.Session.WasCalled("SyncFileBrowser.UploadAsync"), "the upload");
+        Task idle = harness.Engine.WhenIdleAsync();
+        await harness.OnContext(() => { });
+        Assert.False(idle.IsCompleted, "WhenIdleAsync completed while the pass was still uploading");
+
+        release.SetResult();
+        await harness.IdleAsync();
+        await idle.WaitAsync(TimeSpan.FromSeconds(15));
+        SyncSnapshot snapshot = await harness.SnapshotAsync();
+        Assert.Equal(1, snapshot.Uploaded);
+        Assert.Equal("levels/a.nw", Assert.Single(harness.Session.CallsTo("SyncFileBrowser.UploadAsync")).Argument<string>(0));
+    }
+
+    [Fact]
     public async Task ExcludedFilesAreNeitherDownloadedNorUploaded()
     {
         FakeServer server = StandardServer();

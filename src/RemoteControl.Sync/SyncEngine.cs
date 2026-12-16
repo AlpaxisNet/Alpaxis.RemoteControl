@@ -319,12 +319,13 @@ public sealed partial class SyncEngine : IDisposable, IAsyncDisposable
     public Task<IReadOnlyList<SyncItemStatus>> GetItemStatusesAsync() =>
         InvokeAsync(() => Task.FromResult<IReadOnlyList<SyncItemStatus>>(AllItems().Select(item => item.Status()).ToArray()));
 
-    /// <summary>Completes when the engine has nothing left to do right now (or is not running).</summary>
+    /// <summary>Completes when the engine has nothing left to do right now (or is not running); never while a pass is under way.</summary>
     /// <param name="cancellationToken">Stops waiting.</param>
     /// <returns>Completes when idle.</returns>
     public Task WhenIdleAsync(CancellationToken cancellationToken = default) => InvokeAsync(() =>
     {
-        if (_run is null || IsIdle()) return Task.CompletedTask;
+        // A pass in progress has already taken its requests, so IsIdle() alone would answer "idle" during its scan or upload.
+        if (_run is null || (_run.Waiting && IsIdle())) return Task.CompletedTask;
         var waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _idleWaiters.Add(waiter);
         return waiter.Task.WaitAsync(cancellationToken);
