@@ -4,10 +4,9 @@
 #   scripts/publish.sh [linux-x64] [win-x64] [osx-arm64] ...      (default: linux-x64 and win-x64)
 #
 # The program (RemoteControl / RemoteControl.exe) holds .NET, the native libraries, pictures, sounds, fonts, language files and
-# default options. Output: bin/<system>/ and publish/RemoteControl-<version>-<system>[.exe].
+# default options. Output: bin/<system>/ and publish/RemoteControl[.exe] (the extension tells the systems apart).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
 [ $# -gt 0 ] || set -- linux-x64 win-x64
 for system in "$@"; do
     out=publish/$system
@@ -16,6 +15,6 @@ for system in "$@"; do
         -p:DebugType=embedded -o "$out" --nologo -v:quiet
     mkdir -p "bin/$system" && cp "$out"/RemoteControl* "bin/$system/"
     case "$system" in win-*) extension=.exe ;; *) extension= ;; esac
-    cp "$out/RemoteControl$extension" "publish/RemoteControl-$version-$system$extension"
+    cp "$out/RemoteControl$extension" "publish/RemoteControl$extension"
     echo "$system: $(du -sh "bin/$system" | cut -f1) in bin/$system"
 done

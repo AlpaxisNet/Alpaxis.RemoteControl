@@ -58,7 +58,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: RemoteControl-linux-x64
-          path: publish/RemoteControl-*-linux-x64
+          path: publish/RemoteControl
           if-no-files-found: error
 
   windows:
@@ -101,7 +101,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: RemoteControl-win-x64
-          path: publish/RemoteControl-*-win-x64.exe
+          path: publish/RemoteControl.exe
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()

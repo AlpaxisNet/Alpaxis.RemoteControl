@@ -50,7 +50,7 @@ what changed is underneath:
 put it anywhere and start it (on Linux make it executable first):
 
 ```bash
-chmod +x RemoteControl-1.3.16-linux-x64 && ./RemoteControl-1.3.16-linux-x64
+chmod +x RemoteControl && ./RemoteControl
 ```
 
 The download is one program file that unpacks its libraries, pictures, sounds, fonts, language files and default options into a
@@ -279,7 +279,7 @@ You need the .NET 11 SDK and nothing else.
 | --- | --- |
 | Build | `dotnet build RemoteControl.sln -c Release` (0 warnings; warnings are errors) |
 | Test | `dotnet test RemoteControl.sln -c Release --no-build` |
-| Packages | `scripts/publish.sh` (Linux, macOS, Git Bash) or `scripts/publish.ps1` (Windows): `bin/<system>/` and `publish/RemoteControl-<version>-<system>` for each of `linux-x64` and `win-x64`; name other systems as arguments |
+| Packages | `scripts/publish.sh` (Linux, macOS, Git Bash) or `scripts/publish.ps1` (Windows): `bin/<system>/` and `publish/RemoteControl` (Linux) or `publish/RemoteControl.exe` (Windows) for each of `linux-x64` and `win-x64`; name other systems as arguments |
 
 The tests need no network, no screen and none of your files: the window tests draw into memory, and a test can never start a
 browser or any other program on your desktop. Two tests talk to a real network and run only when you name one

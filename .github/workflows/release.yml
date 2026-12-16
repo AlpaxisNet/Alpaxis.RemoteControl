@@ -25,7 +25,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: linux-x64
-          path: publish/RemoteControl-*-linux-x64
+          path: publish/RemoteControl
           if-no-files-found: error
 
   windows:
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: win-x64
-          path: publish/RemoteControl-*-win-x64.exe
+          path: publish/RemoteControl.exe
           if-no-files-found: error
 
   release:
@@ -62,8 +62,8 @@ jobs:
         run: |
           version=${TAG#v}
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
-          win="RemoteControl-$version-win-x64.exe"
-          linux="RemoteControl-$version-linux-x64"
+          win="RemoteControl.exe"
+          linux="RemoteControl"
           jq -n --arg v "$version" --arg wu "$base/$win" --arg wh "$(sha256sum "packages/$win" | cut -d' ' -f1)" --arg lu "$base/$linux" --arg lh "$(sha256sum "packages/$linux" | cut -d' ' -f1)" \
             '{version:$v,packages:{"win-x64":{url:$wu,sha256:$wh},"linux-x64":{url:$lu,sha256:$lh}}}' > packages/update.json
           printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/update.pem"
@@ -80,8 +80,8 @@ jobs:
             echo
             echo "Download the program for your system, put it anywhere and start it. Nothing has to be installed."
             echo
-            echo "- **Windows 10 and 11 (x64):** \`RemoteControl-$version-win-x64.exe\`"
-            echo "- **Linux (x64, X11 or XWayland):** \`RemoteControl-$version-linux-x64\` (make it executable first)"
+            echo "- **Windows 10 and 11 (x64):** \`RemoteControl.exe\`"
+            echo "- **Linux (x64, X11 or XWayland):** \`RemoteControl\` (make it executable first)"
             echo
             echo "The built-in list server is Alpaxis; add your own in the list-server settings. See the [README](https://github.com/${GITHUB_REPOSITORY}#readme)."
           } > notes.md
