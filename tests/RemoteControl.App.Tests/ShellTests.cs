@@ -333,12 +333,29 @@ public sealed class ShellTests
 
         Assert.False(AppShell.IsMainWindowVisible(first));
         Assert.False(AppShell.IsMainWindowVisible(second));
-        Assert.True(AppShell.IsMainWindowVisible(third));
+        Assert.Same(third, harness.Shell.ActiveSession);
+        Assert.False(AppShell.IsMainWindowVisible(third));
 
         harness.Shell.ToggleVisibility();
 
         Assert.True(AppShell.IsMainWindowVisible(first));
         Assert.True(AppShell.IsMainWindowVisible(second));
+        Assert.True(AppShell.IsMainWindowVisible(third));
+    }
+
+    [AvaloniaFact]
+    public async Task The_active_session_is_always_primary_and_toggles_alone_without_others()
+    {
+        using var harness = new ShellHarness();
+        SessionContext first = await harness.ConnectedAsync("Server A");
+        SessionContext second = await harness.ConnectedAsync("Server B");
+        harness.Shell.TogglePrimary(second);
+        Assert.DoesNotContain(second, harness.Shell.PrimarySessions);
+
+        harness.Shell.ToggleVisibility();
+
+        Assert.True(AppShell.IsMainWindowVisible(first));
+        Assert.False(AppShell.IsMainWindowVisible(second));
     }
 
     [AvaloniaFact]

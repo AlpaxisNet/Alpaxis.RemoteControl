@@ -111,7 +111,7 @@ internal sealed class AppShell : IAppShell
     /// <summary>Whether the program is quitting (or has quit).</summary>
     public bool IsQuitting => _quitting;
 
-    /// <summary>The sessions whose main windows the tray and the hotkey show and hide together (the <c>[*]</c> marker).</summary>
+    /// <summary>The sessions whose main windows the tray and the hotkey show and hide together (the dot of their tray entries).</summary>
     public IReadOnlyCollection<SessionContext> PrimarySessions => _primary;
 
     /// <summary>Gives the shell the start windows (made after the shell, because they need it).</summary>
@@ -410,24 +410,24 @@ internal sealed class AppShell : IAppShell
         else UiSafe.Run(window.Hide, "hide main window");
     }
 
-    /// <summary>Marks or unmarks a session as primary (<c>[*]</c>).</summary>
+    /// <summary>Marks or unmarks a session as primary (the dot of its tray entry); the active session always has the dot and is left as it is.</summary>
     /// <param name="session">The session.</param>
     public void TogglePrimary(SessionContext session)
     {
-        if (session is null || !_sessions.Contains(session)) return;
+        if (session is null || !_sessions.Contains(session) || ReferenceEquals(session, _active)) return;
         if (!_primary.Remove(session)) _primary.Add(session);
         RaiseSessionsChanged();
     }
 
     /// <summary>
-    /// What a click on the tray icon and the global hotkey do (<c>toggleTrayApplication</c>): with primary sessions that are connected,
-    /// hide all of their main windows when any is shown, else show them all; otherwise show or hide the active session's main window;
-    /// otherwise show or hide the login window.
+    /// What a click on the tray icon and the global hotkey do (<c>toggleTrayApplication</c>): with the active and primary sessions that
+    /// are connected, hide all of their main windows when any is shown, else show them all; otherwise show or hide the active session's
+    /// main window; otherwise show or hide the login window.
     /// </summary>
     public void ToggleVisibility()
     {
         if (_quitting) return;
-        SessionContext[] primaries = _sessions.Where(session => _primary.Contains(session) && session.Session.IsConnected).ToArray();
+        SessionContext[] primaries = _sessions.Where(session => (_primary.Contains(session) || ReferenceEquals(session, _active)) && session.Session.IsConnected).ToArray();
         if (primaries.Length > 0)
         {
             bool hide = primaries.Any(IsMainWindowVisible);
@@ -450,17 +450,17 @@ internal sealed class AppShell : IAppShell
     }
 
     /// <summary>
-    /// What "Open" of the tray does (<c>onTrayOpen</c>): shows the main windows of the connected primary sessions, else the active
-    /// session's, else the login window.
+    /// What "Open" of the tray does (<c>onTrayOpen</c>): shows the main windows of the connected active and primary sessions, else the
+    /// active session's, else the login window.
     /// </summary>
     public void OpenFromTray()
     {
         if (_quitting) return;
-        SessionContext[] primaries = _sessions.Where(session => _primary.Contains(session) && session.Session.IsConnected).ToArray();
+        SessionContext[] primaries = _sessions.Where(session => (_primary.Contains(session) || ReferenceEquals(session, _active)) && session.Session.IsConnected).ToArray();
         if (primaries.Length > 0)
         {
             foreach (SessionContext session in primaries) ShowMainWindow(session);
-            _active = primaries[^1];
+            if (_active is null || !primaries.Contains(_active)) _active = primaries[^1];
             RaiseSessionsChanged();
         }
         else if (_active is { } active) ShowMainWindow(active);
