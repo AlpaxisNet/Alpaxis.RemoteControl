@@ -27,11 +27,6 @@ public sealed partial class RcSession
     /// </summary>
     private int _classicServerFlagsToSkip;
 
-    /// <summary>
-    /// A player's whole flags (account and lines) from the text answer that comes right before the attributes it belongs to; taken by
-    /// the next attributes packet, which uses them when the account matches.
-    /// </summary>
-    private (string Account, List<string> Flags)? _wholePlayerFlags;
     private string _serverOptions = string.Empty;
     private string _serverFlags = string.Empty;
     private string _folderConfig = string.Empty;
@@ -507,16 +502,7 @@ public sealed partial class RcSession
     private void HandlePlayerAttributes(byte[] payload)
     {
         PlayerAttributes? attributes = PlayerAttributes.Decode(payload);
-        var whole = _wholePlayerFlags;
-        _wholePlayerFlags = null;
         if (attributes is null) return;
-        if (whole is { } flags && string.Equals(flags.Account, attributes.Account, StringComparison.OrdinalIgnoreCase))
-        {
-            // The packet gives every flag cut to 223 bytes; the text that came right before it has them whole.
-            attributes.Flags.Clear();
-            attributes.Flags.AddRange(flags.Flags);
-        }
-
         Raise(PlayerAttributesReceived, new PlayerAttributesEventArgs(attributes, PlayerAttributesText.Format(attributes)));
     }
 
@@ -594,9 +580,6 @@ public sealed partial class RcSession
                     _serverFlags = string.Concat(parts.Skip(3).Where(line => line.Length > 0).Select(line => line + "\n"));
                     _classicServerFlagsToSkip++;
                     Raise(ServerFlagsReceived, new TextEventArgs(_serverFlags));
-                    break;
-                case "playerflags" when parts.Count >= 3:
-                    _wholePlayerFlags = (parts[2], parts.Skip(3).Where(line => line.Length > 0).ToList());
                     break;
                 case "myrights":
                     HandleMyRightsText(parts);

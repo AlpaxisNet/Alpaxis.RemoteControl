@@ -392,11 +392,7 @@ public sealed class PlayerAttributes
     /// <summary>Builds the payload of PLI_RC_PLAYERPROPSSET2 (RClib <c>rc_set_player_attributes</c>).</summary>
     /// <param name="account">The account to change.</param>
     /// <exception cref="PacketTooLongException">A text or the property block is too long for its length byte.</exception>
-    /// <param name="cutLongFlags">
-    /// Cut a flag of more than 223 bytes to its first 223 instead of refusing it: the caller sets the flags whole afterwards (the
-    /// client RC's <c>playerflags</c> text), and a server keeps a flag whose cut comes back unchanged.
-    /// </param>
-    internal byte[] EncodeForUpload(string account, bool cutLongFlags = false)
+    internal byte[] EncodeForUpload(string account)
     {
         var props = new PacketWriter();
         void Byte(int id, int? value)
@@ -479,7 +475,7 @@ public sealed class PlayerAttributes
         if (Flags.Count > GEncoding.MaxGShort) throw new PacketTooLongException("Too many flags.");
         data.WriteGShort(Flags.Count);
         foreach (string flag in Flags)
-            data.WriteGString(cutLongFlags && flag.Length > GEncoding.MaxGStringLength ? flag[..GEncoding.MaxGStringLength] : flag);
+            data.WriteGString(flag);
         if (Chests.Count > GEncoding.MaxGShort) throw new PacketTooLongException("Too many chests.");
         data.WriteGShort(Chests.Count);
         foreach (string chest in Chests)

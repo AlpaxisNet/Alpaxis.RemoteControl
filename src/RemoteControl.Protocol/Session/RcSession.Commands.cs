@@ -152,44 +152,13 @@ public sealed partial class RcSession
         writer.WriteGString(account).WriteGInt5((uint)rights.Rights).WriteGString(rights.IpRange).WriteGShortString(CommaText.Tokenize(rights.Folders)));
 
     /// <inheritdoc />
-    public Task<bool> RequestPlayerAttributesAsync(string account) => Run(async () =>
-    {
-        await RequestWholePlayerFlagsNow(account).ConfigureAwait(false);
-        return await SendRcNow(ClientPacketId.PlayerPropsGetByAccount, writer => writer.WriteGString(account).WriteGByte(0)).ConfigureAwait(false);
-    }, false);
+    public Task<bool> RequestPlayerAttributesAsync(string account) => SendRc(ClientPacketId.PlayerPropsGetByAccount, writer => writer.WriteGString(account).WriteGByte(0));
 
     /// <inheritdoc />
-    public Task<bool> RequestPlayerAttributesAsync(int playerId) => Run(async () =>
-    {
-        if (_players.FirstOrDefault(player => player.Id == playerId) is { } known) await RequestWholePlayerFlagsNow(known.Account).ConfigureAwait(false);
-        return await SendRcNow(ClientPacketId.PlayerPropsGetById, writer => writer.WriteGShort(Math.Min(playerId, GEncoding.MaxGShort))).ConfigureAwait(false);
-    }, false);
+    public Task<bool> RequestPlayerAttributesAsync(int playerId) => SendRc(ClientPacketId.PlayerPropsGetById, writer => writer.WriteGShort(Math.Min(playerId, GEncoding.MaxGShort)));
 
     /// <inheritdoc />
-    public Task<bool> SetPlayerAttributesAsync(string account, PlayerAttributes attributes) => Run(async () =>
-    {
-        if (!_clientRcOpen)
-            return await SendRcNow(ClientPacketId.PlayerPropsSetByAccount, writer => writer.WriteBytes(attributes.EncodeForUpload(account))).ConfigureAwait(false);
-
-        // The attributes packet gives each flag one length byte: long flags go in it cut (the server keeps a flag whose cut comes back
-        // unchanged), and the client RC's text right behind it sets every flag whole.
-        bool set = await SendRcNow(ClientPacketId.PlayerPropsSetByAccount, writer => writer.WriteBytes(attributes.EncodeForUpload(account, cutLongFlags: true))).ConfigureAwait(false);
-        bool flags = set && await SendRcNow(ClientPacketId.SendText, writer => writer.WriteText(Tokenized(["\u0047raalEngine", "playerflags", account, .. attributes.Flags]))).ConfigureAwait(false);
-        return set && flags;
-    }, false);
-
-    /// <summary>
-    /// Asks for a player's whole flags right before the attributes packet that gives them cut: the client RC's <c>playerflags</c>
-    /// text (the client RC is opened first, once per connection). A server that answers it sends the text first, and
-    /// <see cref="HandlePlayerAttributes"/> takes the flags from it; one that does not leaves the attributes as they come. On the
-    /// context.
-    /// </summary>
-    private async Task RequestWholePlayerFlagsNow(string account)
-    {
-        if (account.Length == 0) return;
-        await OpenClientRcNow().ConfigureAwait(false);
-        await SendRcNow(ClientPacketId.RequestText, writer => writer.WriteText(Tokenized("\u0047raalEngine", "playerflags", account))).ConfigureAwait(false);
-    }
+    public Task<bool> SetPlayerAttributesAsync(string account, PlayerAttributes attributes) => SendRc(ClientPacketId.PlayerPropsSetByAccount, writer => writer.WriteBytes(attributes.EncodeForUpload(account)));
 
     /// <inheritdoc />
     public Task<bool> ResetPlayerAsync(string account) => SendRc(ClientPacketId.PlayerPropsReset, writer => writer.WriteText(OneLine(account)));

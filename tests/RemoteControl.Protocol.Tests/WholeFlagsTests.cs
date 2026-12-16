@@ -8,7 +8,7 @@ using static RemoteControl.Protocol.Tests.TestHelpers;
 namespace RemoteControl.Protocol.Tests;
 
 /// <summary>
-/// Flags of more than 223 bytes: the classic packets give each flag one length byte, so the session reads and saves them through the
+/// Server flags of more than 223 bytes: the classic packets give each flag one length byte, so the session reads and saves them through the
 /// client RC's texts when the server opened it, and keeps the classic packets for a server that did not.
 /// </summary>
 public sealed class WholeFlagsTests
@@ -88,37 +88,19 @@ public sealed class WholeFlagsTests
     }
 
     [Fact]
-    public async Task A_players_flags_come_whole_and_are_saved_whole_through_an_open_client_rc()
+    public async Task A_players_attributes_are_loaded_and_saved_without_the_client_rc_or_a_flags_text()
     {
         await using var server = new FakeGameServer();
         (RcSession session, FakeConnection client) = await ConnectAsync(server);
         using (session)
         {
-            string whole = "clientr.skills=" + LongValue;
-
-            // The attributes packet the server would send: the flag cut to 223 bytes (built with the session's own encoder).
-            var shown = new PlayerAttributes { World = "main", Level = "a.nw", Nickname = "Bob" };
-            shown.Flags.Add(whole[..GEncoding.MaxGStringLength]);
-            Assert.True(await session.SetPlayerAttributesAsync("Bob", shown).Within());
-            byte[] packet = (await client.WaitForPacketAsync(ClientPacketId.PlayerPropsSetByAccount)).Payload;
-
+            var attributes = new PlayerAttributes { World = "main", Level = "a.nw", Nickname = "Bob" };
+            attributes.Flags.Add("clientr.a=1");
             Assert.True(await session.RequestPlayerAttributesAsync("Bob").Within());
-            Assert.Equal("\u0047raalEngine,clientrc,1", (await client.WaitForPacketAsync(ClientPacketId.RequestText)).Text);
-            Assert.Equal("\u0047raalEngine,playerflags,Bob", (await client.WaitForPacketAsync(ClientPacketId.RequestText)).Text);
             await client.WaitForPacketAsync(ClientPacketId.PlayerPropsGetByAccount);
-
-            Task<PlayerAttributesEventArgs> reply = Next<PlayerAttributesEventArgs>(h => session.PlayerAttributesReceived += h, h => session.PlayerAttributesReceived -= h);
-            await FakeGameServer.SendServerTextAsync(client, "\u0047raalEngine", "clientrc", "1");
-            await FakeGameServer.SendServerTextAsync(client, "\u0047raalEngine", "playerflags", "Bob", whole);
-            await client.SendAsync(ServerPacketId.PlayerAttributes, new PacketWriter().WriteGShort(3).WriteBytes(packet).WrittenSpan.ToArray());
-            PlayerAttributes received = (await reply).Attributes;
-            Assert.Equal(new[] { whole }, received.Flags);
-
-            Assert.True(await session.SetPlayerAttributesAsync("Bob", received).Within());
-            PacketReader set = (await client.WaitForPacketAsync(ClientPacketId.PlayerPropsSetByAccount)).Reader();
-            Assert.Equal("Bob", set.ReadGStringOrEmpty());
-            ReceivedPacket flags = await client.WaitForPacketAsync(ClientPacketId.SendText, IsFlagsText);
-            Assert.Equal(new[] { "\u0047raalEngine", "playerflags", "Bob", whole }, flags.CommaText.Split('\n'));
+            Assert.True(await session.SetPlayerAttributesAsync("Bob", attributes).Within());
+            await client.WaitForPacketAsync(ClientPacketId.PlayerPropsSetByAccount);
+            Assert.DoesNotContain(client.Received, packet => packet.Text.Contains("clientrc", StringComparison.Ordinal) || packet.Text.Contains("playerflags", StringComparison.Ordinal));
         }
     }
 
