@@ -38,10 +38,10 @@ public enum ScriptEditorMode
 
 /// <summary>
 /// The script editor (C++ <c>TGScriptEditor</c>): an AvaloniaEdit editor with the options of the RC (tab width, font, line numbers,
-/// highlighting with the chosen syntax theme, bracket matching, current line, auto-indent, minimap), the live script analysis
+/// highlighting with the chosen syntax theme, bracket matching, current line, auto-indent, minimap, code folding), the live script analysis
 /// underlines, autocomplete, the hover and signature popovers, multi-caret editing, the formatter, a find and replace bar, go to line,
 /// and the keyboard shortcuts of the C++ (Ctrl+S, Ctrl+F, Ctrl+H, Ctrl+G, Ctrl+L, Ctrl+D, Ctrl+Alt+Up/Down, Alt+click, Escape,
-/// Ctrl+Space, Ctrl+mouse wheel). Texts of 1 MiB or more are shown without highlighting, bracket matching, completion and analysis.
+/// Ctrl+Space, Ctrl+mouse wheel, and Alt+0, Alt+Shift+0, Ctrl+Shift+[ and Ctrl+Shift+] for folding). Texts of 1 MiB or more are shown without highlighting (so the minimap is not coloured), bracket matching, completion, analysis (so the minimap has no error and warning marks) and code folding.
 /// Used on the UI thread; the analysis runs in the background on a copy of the text.
 /// </summary>
 public sealed partial class ScriptEditorControl : UserControl
@@ -53,17 +53,18 @@ public sealed partial class ScriptEditorControl : UserControl
     private readonly DiagnosticsRenderer _diagnosticsRenderer = new();
     private readonly ChangedLinesRenderer _changedRenderer = new();
     private readonly BracketRenderer _bracketRenderer = new();
+    private readonly FoldingController _folding = new();
     private readonly MultiCaret _carets;
     private readonly MultiCaretRenderer _caretRenderer;
     private readonly DispatcherTimer _analysisTimer;
     private readonly DispatcherTimer _completionTimer;
     private readonly DispatcherTimer _hoverTimer;
+    private readonly DispatcherTimer _foldTimer;
     private readonly DispatcherTimer _signatureTimer;
     private readonly Popup _completionPopup;
+    private readonly CompletionPopupView _completionView;
     private readonly ListBox _completionList;
-    private readonly TextBlock _completionPreview;
-    private readonly TextBlock _completionDocumentation;
-    private readonly Border _completionStrip;
+    private CompletionStyle? _completionStyle;
     private readonly Popup _hoverPopup;
     private readonly HoverRenderer _hover = new();
     private readonly Popup _signaturePopup;
@@ -129,46 +130,30 @@ public sealed partial class ScriptEditorControl : UserControl
         textView.BackgroundRenderers.Add(_changedRenderer);
         textView.BackgroundRenderers.Add(_bracketRenderer);
         textView.BackgroundRenderers.Add(_diagnosticsRenderer);
-        _carets = new MultiCaret(_editor.TextArea);
+        _folding.Attach(_editor);
+        _carets = new MultiCaret(_editor.TextArea) { Reveal = offset => _folding.Reveal(offset) };
         _caretRenderer = new MultiCaretRenderer(_carets);
         textView.BackgroundRenderers.Add(_caretRenderer);
         _carets.Changed += (_, _) => textView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Caret);
 
         _minimap = new MinimapView { Name = "Minimap", Editor = _editor, IsVisible = false };
+        _minimap.LineRequested += (_, line) => UiSafe.Run(() => GoToLine(line), "minimap mark");
 
         _analysisTimer = Timer(EditorLimits.AnalysisDelayMilliseconds, RunAnalysis, "script analysis");
         _classesTimer = Timer(ClassesSettleMilliseconds, OnClassesSettled, "classes changed");
         _completionTimer = Timer(EditorLimits.CompletionDelayMilliseconds, () => OpenCompletion(CompletionTrigger.Interactive), "autocomplete");
         _hoverTimer = Timer(EditorLimits.HoverDelayMilliseconds, ShowHoverAtPointer, "hover");
         _signatureTimer = Timer(60, UpdateSignature, "signature help");
+        _foldTimer = Timer(FoldDelayMilliseconds, UpdateFolds, "code folding");
 
-        _completionList = new ListBox
-        {
-            Name = "CompletionList",
-            MaxHeight = 16 * 24,
-            ItemsSource = CompletionRows,
-            ItemTemplate = new FuncDataTemplate<CompletionRow>((row, _) => CompletionRowView()),
-            Focusable = false,
-        };
-        _completionList.SelectionChanged += UiSafe.Handler<SelectionChangedEventArgs>((_, _) => UpdatePreview(), "completion selection");
+        _completionView = new CompletionPopupView(CompletionRows);
+        _completionList = _completionView.List;
         _completionList.AddHandler(PointerReleasedEvent, UiSafe.Handler<PointerReleasedEventArgs>((_, e) =>
         {
             if (e.InitialPressMouseButton == MouseButton.Left) AcceptCompletion();
         }, "completion click"), RoutingStrategies.Tunnel | RoutingStrategies.Bubble, true);
-        _completionPreview = new TextBlock { Name = "CompletionPreview", TextWrapping = TextWrapping.Wrap, MaxLines = 4, Margin = new Thickness(6, 4, 6, 0), FontSize = 11, Opacity = 0.9 };
-        _completionDocumentation = new TextBlock { Name = "CompletionDocumentation", TextWrapping = TextWrapping.Wrap, MaxLines = 8, Margin = new Thickness(6, 2, 6, 4), FontSize = 11, Opacity = 0.75 };
-        var completionPanel = new DockPanel { Width = 480 };
-        _completionStrip = new Border
-        {
-            Name = "CompletionStrip",
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Child = new StackPanel { Children = { _completionPreview, _completionDocumentation } },
-            [!Border.BorderBrushProperty] = new DynamicResourceExtension(ThemeKeys.BorderBrush),
-        };
-        completionPanel.Children.Add(_completionStrip);
-        DockPanel.SetDock(completionPanel.Children[0], Dock.Bottom);
-        completionPanel.Children.Add(_completionList);
-        _completionPopup = MakePopup("CompletionPopup", completionPanel);
+        _completionView.Apply(CompletionStyleNow());
+        _completionPopup = new Popup { Name = "CompletionPopup", IsLightDismissEnabled = false, Focusable = false, Child = _completionView };
 
         _hoverPopup = MakePopup("HoverPopup", _hover.Root);
         _signatureText = new TextBlock { Name = "SignatureText", TextWrapping = TextWrapping.Wrap, MaxWidth = 460, Margin = new Thickness(8, 6) };
@@ -302,7 +287,7 @@ public sealed partial class ScriptEditorControl : UserControl
 
     internal ListBox CompletionList => _completionList;
 
-    internal string CompletionPreviewText => _completionPreview.Text ?? string.Empty;
+    internal string CompletionPreviewText => _completionView.PreviewText;
 
     internal bool IsHoverOpen => _hoverPopup.IsOpen;
 
@@ -319,6 +304,8 @@ public sealed partial class ScriptEditorControl : UserControl
     internal SyntaxTheme? SyntaxThemeInUse => _theme;
 
     internal MinimapView Minimap => _minimap;
+
+    internal FoldingController Folding => _folding;
 
     internal MultiCaret Carets => _carets;
 
@@ -358,6 +345,7 @@ public sealed partial class ScriptEditorControl : UserControl
             _largeContent = EditorLimits.IsLargeContent(value);
             _diagnostics = Array.Empty<Diagnostic>();
             _diagnosticsRenderer.Diagnostics = _diagnostics;
+            _minimap.Diagnostics = _diagnostics;
             _symbols = LocalSymbols.Empty;
             ForgetAnalysis();
             _editor.Document.Text = value;
@@ -420,6 +408,8 @@ public sealed partial class ScriptEditorControl : UserControl
         int textLength = _editor.Document.TextLength;
         start = Math.Clamp(start, 0, textLength);
         length = Math.Clamp(length, 0, textLength - start);
+        _folding.Reveal(start);
+        _folding.Reveal(start + length);
         _editor.Select(start, length);
         _editor.CaretOffset = start + length;
         TextLocation location = _editor.Document.GetLocation(start);
@@ -532,6 +522,7 @@ public sealed partial class ScriptEditorControl : UserControl
         TextDocument document = _editor.Document;
         int number = Math.Clamp(line, 1, Math.Max(1, document.LineCount));
         _editor.TextArea.ClearSelection();
+        _folding.RevealLine(number);
         _editor.CaretOffset = document.GetLineByNumber(number).Offset;
         _editor.ScrollToLine(number);
         _editor.TextArea.Focus();
@@ -544,8 +535,10 @@ public sealed partial class ScriptEditorControl : UserControl
     /// <param name="offset">The offset.</param>
     public void SetCaret(int offset)
     {
+        int target = Math.Clamp(offset, 0, _editor.Document.TextLength);
+        _folding.Reveal(target);
         _editor.TextArea.ClearSelection();
-        _editor.CaretOffset = Math.Clamp(offset, 0, _editor.Document.TextLength);
+        _editor.CaretOffset = target;
     }
 
     /// <summary>Gives the keyboard focus to the text.</summary>
@@ -651,11 +644,14 @@ public sealed partial class ScriptEditorControl : UserControl
         _completionTimer.Stop();
         _hoverTimer.Stop();
         _signatureTimer.Stop();
+        _foldTimer.Stop();
     }
 
     // ---- options and theme -------------------------------------------------------------------------------------------------
 
     private bool CompletionEnabled => _mode == ScriptEditorMode.Script && !_largeContent && (_services?.Options.Current.Lsp ?? false);
+
+    private bool FoldingEnabled => _mode == ScriptEditorMode.Script && !_largeContent && !_shutDown && (_services?.Options.Current.ScriptFolding ?? false);
 
     private bool DiagnosticsEnabled => _mode == ScriptEditorMode.Script && !_largeContent && (_services?.Options.Current.ScriptDiagnostics ?? false);
 
@@ -718,6 +714,8 @@ public sealed partial class ScriptEditorControl : UserControl
         _caretRenderer.SelectionBrush = _editor.TextArea.SelectionBrush;
         _minimap.Background = _editor.Background;
         _minimap.LineBrush = new SolidColorBrush(EditorTheme.ToColor(theme.Foreground), 0.45);
+        _minimap.StripBrush = new SolidColorBrush(EditorTheme.ToColor(theme.Foreground), 0.15);
+        ApplyMinimapColors(theme);
         _editor.ShowLineNumbers = options.ShowLineNumbers;
         _changedRenderer.Enabled = options.HighlightChanges;
         _editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Background);
@@ -727,6 +725,7 @@ public sealed partial class ScriptEditorControl : UserControl
         _editor.FontFamily = ThemeFonts.FromOption(options.ScriptFontFamily);
         _editor.FontSize = ThemeFonts.PointsToPixels(_zoomPoints ?? Math.Max(6, options.ScriptFontSize));
         _minimap.IsVisible = options.Minimap;
+        ApplyFolding(theme);
         BracketsEnabled = options.ShowBrackets && !_largeContent;
         if (!BracketsEnabled && _bracketRenderer.Clear()) _editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Selection);
         if (!CompletionEnabled) HidePopups();
@@ -738,6 +737,7 @@ public sealed partial class ScriptEditorControl : UserControl
         if (DiagnosticsEnabled || CompletionEnabled) ScheduleAnalysis(EditorLimits.AnalysisDelayMilliseconds);
         _minimap.Refresh();
         if (_hoverPopup.IsOpen) _hover.Restyle(HoverStyleNow());
+        RestyleCompletion();
         if (_signaturePopup.IsOpen) UpdateSignature();
     }
 
@@ -746,9 +746,10 @@ public sealed partial class ScriptEditorControl : UserControl
     private void OnDocumentChanged(DocumentChangeEventArgs e)
     {
         _version++;
-        _minimap.Refresh();
+        _minimap.Refresh(_editor.Document.GetLineByOffset(Math.Clamp(e.Offset, 0, _editor.Document.TextLength)).LineNumber);
         HideLink();
         if (_settingContent) return;
+        if (_folding.Enabled) RestartFolds();
         if (!_largeContent && e.InsertionLength >= EditorLimits.LargeContentBytes / 2 && EditorLimits.IsLargeContent(_editor.Document.Text))
         {
             _largeContent = true;
@@ -784,6 +785,57 @@ public sealed partial class ScriptEditorControl : UserControl
         }
     }
 
+    // The minimap is drawn in the colours of the highlighting when a script is highlighted; otherwise (highlighting off, a large text, a
+    // configuration text) its bars are grey.
+    private void ApplyMinimapColors(SyntaxTheme theme)
+    {
+        if (_mode != ScriptEditorMode.Script || _editor.SyntaxHighlighting is null)
+        {
+            _minimap.SyntaxColors = null;
+            return;
+        }
+        Color plain = EditorTheme.ToColor(theme.Foreground);
+        _minimap.SyntaxColors = color => color?.Foreground?.GetColor(null) ?? plain;
+    }
+
+    // ---- code folding -----------------------------------------------------------------------------------------------------
+
+    /// <summary>How long after the last change the blocks of the script are read again.</summary>
+    internal const int FoldDelayMilliseconds = 250;
+
+    // Folding is on for a script of normal size when the option is on; otherwise the manager and the margin are gone.
+    private void ApplyFolding(SyntaxTheme theme)
+    {
+        bool enabled = FoldingEnabled;
+        _folding.Enabled = enabled;
+        if (!enabled)
+        {
+            _foldTimer.Stop();
+            return;
+        }
+        _folding.ApplyTheme(theme);
+        _folding.Update(_editor.Document.Text);
+    }
+
+    private void RestartFolds()
+    {
+        _foldTimer.Stop();
+        _foldTimer.Start();
+    }
+
+    private void UpdateFolds()
+    {
+        if (_shutDown || !FoldingEnabled) return;
+        _folding.Update(_editor.Document.Text);
+    }
+
+    /// <summary>Reads the blocks of the script again now (tests; typing waits for <see cref="FoldDelayMilliseconds"/>).</summary>
+    internal void UpdateFoldsNow()
+    {
+        _foldTimer.Stop();
+        UpdateFolds();
+    }
+
     private void RestartSignature()
     {
         _signatureTimer.Stop();
@@ -815,6 +867,7 @@ public sealed partial class ScriptEditorControl : UserControl
         _version++;
         _diagnostics = Array.Empty<Diagnostic>();
         _diagnosticsRenderer.Diagnostics = _diagnostics;
+        _minimap.Diagnostics = _diagnostics;
         _editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Selection);
         DiagnosticsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -861,16 +914,18 @@ public sealed partial class ScriptEditorControl : UserControl
         _completionTrigger = trigger;
         bool details = UseDetails;
         CompletionRows.Clear();
-        foreach (CompletionItem item in result.Items.Take(ScriptIntelligence.MaximumProposals)) CompletionRows.Add(new CompletionRow(item, details));
+        // The popup takes the look of the editor now (theme, font, zoom), then the rows: the marked characters are what was typed.
+        _completionView.Apply(CompletionStyleNow());
+        _completionView.ShowDetails = details;
+        foreach (CompletionItem item in result.Items.Take(ScriptIntelligence.MaximumProposals)) CompletionRows.Add(new CompletionRow(item, details, result.Prefix));
         if (CompletionRows.Count == 0)
         {
             HideCompletion();
             return;
         }
-        _completionStrip.IsVisible = details;
         _completionList.SelectedIndex = 0;
         UpdatePreview();
-        Place(_completionPopup, _editor.CaretOffset, above: false);
+        PlaceCompletion();
         _completionPopup.IsOpen = true;
     }
 
@@ -884,10 +939,7 @@ public sealed partial class ScriptEditorControl : UserControl
 
     private void UpdatePreview()
     {
-        _completionPreview.Text = _completionList.SelectedItem is CompletionRow row ? row.Preview : string.Empty;
-        _completionDocumentation.Text = _completionList.SelectedItem is CompletionRow selected ? selected.Documentation : string.Empty;
-        _completionDocumentation.IsVisible = _completionDocumentation.Text.Length > 0;
-        if (_completionList.SelectedItem is { } item) _completionList.ScrollIntoView(item);
+        _completionView.Update();
     }
 
     private void MoveCompletion(int delta)
@@ -897,27 +949,16 @@ public sealed partial class ScriptEditorControl : UserControl
         _completionList.SelectedIndex = index;
     }
 
-    private static Control CompletionRowView()
+    // The look of the popup now: the editor's theme, font and size (so it follows the zoom), made again only when one changed.
+    private CompletionStyle CompletionStyleNow()
     {
-        var badge = new TextBlock { Width = 18, FontWeight = FontWeight.Bold, Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
-        badge.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(nameof(CompletionRow.Badge)));
-        var scope = new TextBlock { Width = 84, TextAlignment = TextAlignment.Right, Opacity = 0.7, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
-        scope.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(nameof(CompletionRow.Scope)));
-        var label = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0) };
-        label.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(nameof(CompletionRow.Label)));
-        var type = new TextBlock { MaxWidth = 110, TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.6, FontSize = 11, FontStyle = FontStyle.Italic, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0) };
-        type.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(nameof(CompletionRow.Type)));
-        type.Bind(IsVisibleProperty, new Avalonia.Data.Binding(nameof(CompletionRow.ShowsType)));
-        var panel = new DockPanel();
-        DockPanel.SetDock(badge, Dock.Left);
-        DockPanel.SetDock(scope, Dock.Right);
-        DockPanel.SetDock(type, Dock.Right);
-        panel.Children.Add(badge);
-        panel.Children.Add(scope);
-        panel.Children.Add(type);
-        panel.Children.Add(label);
-        return panel;
+        SyntaxTheme theme = _theme ?? SyntaxThemeLoader.Classic;
+        if (_completionStyle is { } current && current.IsFor(theme, _editor.FontFamily, _editor.FontSize)) return current;
+        return _completionStyle = CompletionStyle.From(theme, _editor.FontFamily, _editor.FontSize);
     }
+
+    // The open list in the look of the editor as it is now (a theme, font or zoom change).
+    private void RestyleCompletion() => _completionView.Apply(CompletionStyleNow());
 
     // ---- input ------------------------------------------------------------------------------------------------------------
 
@@ -932,6 +973,7 @@ public sealed partial class ScriptEditorControl : UserControl
             e.Handled = true;
             return;
         }
+        if (IsTextFocused() && FoldingEnabled && OnFoldingKey(e, control, alt, shift)) return;
         if (e.Key == Key.F12 && !control && !alt && IsTextFocused() && (shift ? UseUsages : UseDefinition))
         {
             if (shift) ShowUsages();
@@ -1007,6 +1049,23 @@ public sealed partial class ScriptEditorControl : UserControl
             _editor.CaretOffset = line.Offset;
             e.Handled = true;
         }
+    }
+
+    // Alt+0 folds every block and Alt+Shift+0 opens them; Ctrl+Shift+[ folds the block at the caret and Ctrl+Shift+] opens it.
+    private bool OnFoldingKey(KeyEventArgs e, bool control, bool alt, bool shift)
+    {
+        if (alt && !control && e.Key == Key.D0)
+        {
+            if (shift) _folding.UnfoldAll();
+            else _folding.FoldAll();
+        }
+        else if (control && shift && !alt && e.Key == Key.OemOpenBrackets) _folding.FoldAt(_editor.CaretOffset);
+        else if (control && shift && !alt && e.Key == Key.OemCloseBrackets) _folding.UnfoldAt(_editor.CaretOffset);
+        else return false;
+        // The lines under the caret moved: a list, hint or hover placed at the old place would now cover other text.
+        HidePopups();
+        e.Handled = true;
+        return true;
     }
 
     private void OnPreviewTextInput(TextInputEventArgs e)
@@ -1108,6 +1167,7 @@ public sealed partial class ScriptEditorControl : UserControl
     {
         _zoomPoints = Math.Clamp(FontPoints + change, 6, 48);
         _editor.FontSize = ThemeFonts.PointsToPixels(_zoomPoints.Value);
+        RestyleCompletion();
     }
 
     private void SelectLine()
@@ -1163,7 +1223,7 @@ public sealed partial class ScriptEditorControl : UserControl
         _usages.Hide();
     }
 
-    private void Place(Popup popup, int offset, bool above)
+    private Rect Place(Popup popup, int offset, bool above)
     {
         var textView = _editor.TextArea.TextView;
         Rect rect;
@@ -1185,6 +1245,31 @@ public sealed partial class ScriptEditorControl : UserControl
         popup.PlacementRect = rect;
         popup.PlacementAnchor = above ? PopupAnchor.TopLeft : PopupAnchor.BottomLeft;
         popup.PlacementGravity = above ? PopupGravity.TopRight : PopupGravity.BottomRight;
+        return rect;
+    }
+
+    // The completion list goes below the caret line, or above it when there is more room there and the list does not fit below, and
+    // it is made no taller than the room (the strip under the rows is kept, the list gets shorter): it never covers the caret line.
+    private void PlaceCompletion()
+    {
+        CompletionStyle style = CompletionStyleNow();
+        var textView = _editor.TextArea.TextView;
+        bool above = false;
+        double room = double.PositiveInfinity;
+        Rect line = Place(_completionPopup, _editor.CaretOffset, above: false);
+        if (TopLevel.GetTopLevel(textView) is { } top && textView.TranslatePoint(line.TopLeft, top) is { } topLeft)
+        {
+            const double margin = 4;
+            double strip = _completionView.ShowDetails ? style.DetailsSize * 1.35 * 5 + 13 : 0;
+            double below = top.ClientSize.Height - (topLeft.Y + line.Height) - margin;
+            double over = topLeft.Y - margin;
+            double wanted = Math.Min(CompletionRows.Count, CompletionStyle.VisibleRows) * style.RowHeight + strip + 2;
+            above = below < wanted && over > below;
+            room = Math.Max(above ? over : below, 3 * style.RowHeight + strip + 2);
+        }
+
+        _completionView.MaxHeight = room;
+        if (above) Place(_completionPopup, _editor.CaretOffset, above: true);
     }
 
     // The hover's colours: the editor's theme, highlighting and font as they are now.

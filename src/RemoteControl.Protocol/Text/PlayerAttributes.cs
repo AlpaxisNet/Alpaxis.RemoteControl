@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using RemoteControl.Protocol.Wire;
 
@@ -520,12 +521,10 @@ public sealed class PlayerAttributes
         props.WriteGByte(Math.Clamp(power + offset, 10, maxEncoded)).WriteGString(image);
     }
 
-    private static bool TryParseNumber(string text, out int value)
-    {
-        // atoi of the middle of "sword3.gif": leading digits.
-        value = TextHelpers.ParseInt(text);
-        return true;
-    }
+    // The middle of "sword3.gif" is a number only when it is exactly the digits of an integer: "_jack96", "2abc", "012", "+5" and " 7" are
+    // part of a name (an atoi would read 0, 2, 12, 5 and 7 and the server would get another image than the one typed).
+    private static bool TryParseNumber(string text, out int value) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value) && text == value.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>The attributes editor text (RClib <c>rc_format_player_attributes_text</c> and <c>rc_parse_player_attributes_text</c>).</summary>

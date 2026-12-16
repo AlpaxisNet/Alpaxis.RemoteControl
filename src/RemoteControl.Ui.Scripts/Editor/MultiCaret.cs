@@ -19,6 +19,9 @@ internal sealed class MultiCaret
     /// <summary>Raised when the carets changed (redraw).</summary>
     public event EventHandler? Changed;
 
+    /// <summary>Called with the offset of every caret and anchor added or moved, so folded text that hides it can be opened (null: nothing).</summary>
+    public Action<int>? Reveal { get; set; }
+
     /// <summary>How many extra carets there are.</summary>
     public int Count => _extra.Count;
 
@@ -46,6 +49,9 @@ internal sealed class MultiCaret
         (int mainAnchor, int mainCaret) = MainRange();
         if (mainAnchor == anchor && mainCaret == caret) return;
         if (Ranges.Any(range => range.Anchor == anchor && range.Caret == caret)) return;
+        // A caret is never put in text a folded block hides: typing there would be unseen.
+        Reveal?.Invoke(anchor);
+        Reveal?.Invoke(caret);
         TextAnchor a = Document.CreateAnchor(anchor);
         a.MovementType = AnchorMovementType.BeforeInsertion;
         TextAnchor c = Document.CreateAnchor(caret);
@@ -60,6 +66,7 @@ internal sealed class MultiCaret
     {
         if (_extra.Count == 0) return;
         (TextAnchor anchor, _) = _extra[^1];
+        Reveal?.Invoke(Math.Clamp(caret, 0, Document.TextLength));
         TextAnchor c = Document.CreateAnchor(Math.Clamp(caret, 0, Document.TextLength));
         c.MovementType = AnchorMovementType.AfterInsertion;
         _extra[^1] = (anchor, c);

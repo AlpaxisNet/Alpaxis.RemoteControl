@@ -177,6 +177,9 @@ public static class OptionKeys
     /// <summary>The key of <see cref="RcOptions.ScriptDiagnostics"/>.</summary>
     public const string ScriptDiagnostics = "scriptdiagnostics";
 
+    /// <summary>The key of <see cref="RcOptions.ScriptFolding"/>.</summary>
+    public const string ScriptFolding = "scriptfolding";
+
     /// <summary>The key of <see cref="RcOptions.AutocompleteSource"/>.</summary>
     public const string AutocompleteSource = "autocompletesource";
 

@@ -111,7 +111,7 @@ public sealed partial class ScriptEditorControl
     internal bool AreParameterHintsShown => _editor.TextArea.TextView.ElementGenerators.Contains(_hintGenerator);
 
     /// <summary>Whether the open completion list shows types and the preview strip.</summary>
-    internal bool IsCompletionDetailsShown => _completionPopup.IsOpen && _completionStrip.IsVisible;
+    internal bool IsCompletionDetailsShown => _completionPopup.IsOpen && _completionView.Strip.IsVisible;
 
     /// <summary>The last text navigation gave (empty after it found something).</summary>
     internal string NavigationStatus { get; private set; } = string.Empty;
@@ -133,6 +133,8 @@ public sealed partial class ScriptEditorControl
         _completionTimer.Stop();
         _hoverTimer.Stop();
         _signatureTimer.Stop();
+        _foldTimer.Stop();
+        _folding.Detach();
         CancelAnalysis();
         _usagesCancel?.Cancel();
         _usagesCancel = null;
@@ -415,6 +417,7 @@ public sealed partial class ScriptEditorControl
         {
             _diagnostics = found;
             _diagnosticsRenderer.Diagnostics = found;
+            _minimap.Diagnostics = found;
             _editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Selection);
             DiagnosticsChanged?.Invoke(this, EventArgs.Empty);
         }

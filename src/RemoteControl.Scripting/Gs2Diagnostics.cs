@@ -312,7 +312,8 @@ public static class Gs2Diagnostics
                 bool hasSignature = signatures.TryGetValue(name, out (int Minimum, int Maximum) signature);
 
                 // Inside "with (object) { }" a bare call may be a function of the object: the arity of a global says nothing of it.
-                if (!call.Constructor && reportUnknownFunctions && !KnownEvents.Contains(name) && hasSignature && signature.Minimum >= 0
+                // A name the script declares is its own function: the built-in of the same name says nothing about it.
+                if (!call.Constructor && reportUnknownFunctions && !KnownEvents.Contains(name) && hasSignature && signature.Minimum >= 0 && !declarations.Contains(name)
                     && !InWithBody(call.Start)
                     && (call.Arguments < signature.Minimum || (signature.Maximum >= 0 && call.Arguments > signature.Maximum)))
                 {
@@ -534,10 +535,17 @@ public static class Gs2Diagnostics
                 int tokenEnd = previous;
                 while (previous > 0 && IdentifierCharacter(masked[previous - 1])) --previous;
                 bool constructor = tokenEnd - previous == 3 && string.Compare(masked, previous, "new", 0, 3, StringComparison.OrdinalIgnoreCase) == 0;
+                // The name in "function name(" and "public name(" is a declaration, not a call.
+                if (IsDeclarationKeyword(previous, tokenEnd)) continue;
                 calls.Add(new Call(TextOf(identifier), start, open, close, ArgumentCount(open, close, balanceBefore, commasByBalance), constructor));
             }
             return calls;
         }
+
+        // Whether the token masked[start..end) is the keyword "function" or "public" (ignoring case), that a declared name follows.
+        private bool IsDeclarationKeyword(int start, int end) =>
+            (end - start == 8 && string.Compare(masked, start, "function", 0, 8, StringComparison.OrdinalIgnoreCase) == 0)
+            || (end - start == 6 && string.Compare(masked, start, "public", 0, 6, StringComparison.OrdinalIgnoreCase) == 0);
 
         private int ArgumentCount(int open, int close, int[] balanceBefore, Dictionary<int, List<int>> commasByBalance)
         {

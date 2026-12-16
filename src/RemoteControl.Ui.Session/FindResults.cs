@@ -20,6 +20,16 @@ internal sealed class FindResultsParser
 {
     private const string Header = "Game files found (relative to ";
 
+    /// <summary>How long after the last find line a new answer starts a new list instead of continuing the old one.</summary>
+    internal static readonly TimeSpan NewListAfter = TimeSpan.FromSeconds(3);
+
+    private readonly Func<DateTimeOffset> _clock;
+    private DateTimeOffset _lastLine;
+
+    /// <summary>Creates a parser.</summary>
+    /// <param name="clock">The time, to tell one answer from the next (tests).</param>
+    public FindResultsParser(Func<DateTimeOffset>? clock = null) => _clock = clock ?? (() => DateTimeOffset.UtcNow);
+
     /// <summary>The folder the results are relative to.</summary>
     public string Base { get; private set; } = string.Empty;
 
@@ -32,6 +42,7 @@ internal sealed class FindResultsParser
     {
         Base = baseFolder;
         Active = true;
+        _lastLine = _clock();
     }
 
     /// <summary>Stops collecting (the tab was closed).</summary>
@@ -44,25 +55,39 @@ internal sealed class FindResultsParser
     /// <summary>Reads a chat line.</summary>
     /// <param name="message">The line.</param>
     /// <param name="line">The line for the Find Results tab.</param>
-    /// <param name="isHeader">Whether the line is a header (a new result list).</param>
+    /// <param name="isHeader">
+    /// Whether the line starts a new result list: a header (always), or the first <c>Server: File found</c> / <c>Server: No files found</c> answer
+    /// when no list is active (the command was sent by something other than the chat field, such as the MCP) or the last find line is
+    /// more than <see cref="NewListAfter"/> old.
+    /// </param>
     /// <returns>Whether the line belongs to the find results (then it is not shown in the RC chat).</returns>
     public bool TryParse(string message, out FindResultLine? line, out bool isHeader)
     {
         line = null;
         isHeader = false;
+        DateTimeOffset now = _clock();
+        bool stale = now - _lastLine > NewListAfter;
         int headerStart = message.IndexOf(Header, StringComparison.Ordinal);
         if (headerStart >= 0)
         {
             int baseStart = headerStart + Header.Length;
             int baseEnd = message.IndexOf(", max", baseStart, StringComparison.Ordinal);
             Base = baseEnd < 0 ? string.Empty : message[baseStart..baseEnd];
-            Active = true;
+            // A header is by itself the start of an answer: two finds sent one after the other never share a list.
             isHeader = true;
+            Active = true;
+            _lastLine = now;
             line = new FindResultLine(message, string.Empty, string.Empty, string.Empty);
             return true;
         }
+        if (TryParseFound(message, out line))
+        {
+            isHeader = !Active || stale;
+            Active = true;
+            _lastLine = now;
+            return true;
+        }
         if (!Active) return false;
-        if (TryParseFound(message, out line)) return true;
         int close = message.IndexOf("] ", StringComparison.Ordinal);
         int contentStart = message.StartsWith('[') && close >= 0 ? close + 2 : 0;
         int separator = message.IndexOf(':', contentStart);
@@ -71,6 +96,7 @@ internal sealed class FindResultsParser
         {
             if (!message.Contains("Also found default files matching this", StringComparison.Ordinal)) return false;
             line = new FindResultLine(message, string.Empty, string.Empty, string.Empty);
+            _lastLine = now;
             return true;
         }
         string file = message[contentStart..separator];
@@ -81,6 +107,7 @@ internal sealed class FindResultsParser
         int slash = path.LastIndexOf('/');
         string folder = slash < 0 ? Base : path[..(slash + 1)];
         line = new FindResultLine(message[..contentStart], file, message[separator..], folder);
+        _lastLine = now;
         return true;
     }
 

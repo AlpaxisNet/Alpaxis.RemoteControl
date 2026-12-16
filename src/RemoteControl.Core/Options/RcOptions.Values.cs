@@ -196,6 +196,9 @@ public sealed partial record RcOptions
     /// <summary>Enable script analysis. Key <c>scriptdiagnostics</c>.</summary>
     public bool ScriptDiagnostics { get; init; } = true;
 
+    /// <summary>Fold blocks of a script with boxes and block lines in the editor margin; off until switched on. Key <c>scriptfolding</c>.</summary>
+    public bool ScriptFolding { get; init; } = false;
+
     /// <summary>The autocomplete source, a URL or a path. Key <c>autocompletesource</c>.</summary>
     public string AutocompleteSource { get => _autocompleteSource; init => _autocompleteSource = value ?? string.Empty; }
     private readonly string _autocompleteSource = "https://api.gscript.dev/";
@@ -455,6 +458,7 @@ public sealed partial record RcOptions
         fields.Add(OptionField.Flag("lspdetails", o => o.LspDetails, (o, v) => o with { LspDetails = v }));
         fields.Add(OptionField.Flag("lspparamhints", o => o.LspParameterHints, (o, v) => o with { LspParameterHints = v }));
         fields.Add(OptionField.Flag("scriptdiagnostics", o => o.ScriptDiagnostics, (o, v) => o with { ScriptDiagnostics = v }));
+        fields.Add(OptionField.Flag("scriptfolding", o => o.ScriptFolding, (o, v) => o with { ScriptFolding = v }));
         fields.Add(OptionField.Text("autocompletesource", o => o.AutocompleteSource, (o, v) => o with { AutocompleteSource = v }));
         fields.Add(OptionField.Flag("separatenc", o => o.SeparateNc, (o, v) => o with { SeparateNc = v }));
         fields.Add(OptionField.Flag("rctimestamps", o => o.RcTimestamps, (o, v) => o with { RcTimestamps = v }));

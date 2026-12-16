@@ -57,6 +57,7 @@ internal sealed partial class MainWindow : RcWindow, ISessionChat, IMainWindowIn
             _controller = null!;
             return;
         }
+        _find = new FindResultsParser(clock);
         _controller = Track(new SessionController(context, clock));
         _controller.ChatLine += (_, line) => AppendMain(line);
         _controller.StateChanged += (_, _) => RefreshState();

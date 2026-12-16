@@ -168,6 +168,22 @@ public sealed class OptionsWindowTests
     }
 
     [AvaloniaFact]
+    public void Code_folding_has_a_box_that_follows_the_option()
+    {
+        using var test = new TestSession();
+        OptionsWindow window = Show(test);
+        SelectTabOf(window, window.Field(OptionKeys.ScriptFolding)!);
+        var box = Assert.IsType<CheckBox>(window.Field(OptionKeys.ScriptFolding));
+        Assert.Equal("Code folding", box.Content);
+        Assert.False(box.IsChecked);
+        Assert.True(box.IsEnabled);
+        box.IsChecked = true;
+        TestUi.Settle();
+        Assert.True(test.Environment.Options.ScriptFolding);
+        Assert.Contains("\nscriptfolding=true\n", File.ReadAllText(test.Environment.Paths.OptionsFile));
+    }
+
+    [AvaloniaFact]
     public void Choosing_a_theme_syncs_colours_tint_and_syntax_theme()
     {
         using var test = new TestSession(theme: "dark", options: o => o with { SyncColors = true, SyncSyntaxTheme = true, SyncBackgroundTint = true });

@@ -454,8 +454,146 @@ public sealed class MainWindowTests
         Assert.False(line!.HasLink);
     }
 
+    private const string FoundLine = "Server: File found (x.png): levels/x.png [file]";
+
+    private static IReadOnlyList<FindResultLine> FindLines(MainWindow window) => window.TabNamed(MainWindow.FindTabName)!.Results!;
+
+    [AvaloniaFact]
+    public void A_found_file_answer_opens_the_find_tab_without_a_typed_find()
+    {
+        using TestSession test = NewSession();
+        var clock = new Clock();
+        MainWindow window = ShowMain(test, () => clock.Now);
+        Assert.Null(window.TabNamed(MainWindow.FindTabName));
+        test.Fake.RaiseRcChat(FoundLine);
+        ChatTab tab = window.TabNamed(MainWindow.FindTabName)!;
+        Assert.Same(tab.Item, TestUi.Find<TabControl>(window, "ChatTabs").SelectedItem);
+        FindResultLine line = Assert.Single(FindLines(window));
+        Assert.Equal(("levels/x.png", "levels/"), (line.File, line.Folder));
+        Assert.DoesNotContain("File found", window.MainChat.Text);
+
+        test.Fake.RaiseRcChat("Server: No files found matching: y");
+        Assert.Equal(2, FindLines(window).Count);
+        Assert.DoesNotContain("No files found", window.MainChat.Text);
+    }
+
+    [AvaloniaFact]
+    public void A_no_files_answer_alone_opens_the_find_tab()
+    {
+        using TestSession test = NewSession();
+        MainWindow window = ShowMain(test);
+        test.Fake.RaiseServerText("Server: No files found matching: x");
+        Assert.False(FindLines(window).Single().HasLink);
+        Assert.DoesNotContain("No files found", window.MainChat.Text);
+    }
+
+    [AvaloniaFact]
+    public void A_later_find_answer_replaces_the_list_and_lines_of_one_answer_stay_together()
+    {
+        using TestSession test = NewSession();
+        var clock = new Clock();
+        MainWindow window = ShowMain(test, () => clock.Now);
+        test.Fake.RaiseRcChat("Server: File found (x*): a/x1.png [file]");
+        clock.Advance(TimeSpan.FromSeconds(2.5));
+        test.Fake.RaiseRcChat("Server: File found (x*): a/x2.png [file]");
+        clock.Advance(TimeSpan.FromSeconds(2.5));
+        test.Fake.RaiseRcChat("Server: File found (x*): a/x3.png [file]");
+        Assert.Equal(["a/x1.png", "a/x2.png", "a/x3.png"], FindLines(window).Select(line => line.File));
+
+        clock.Advance(TimeSpan.FromSeconds(3.5));
+        test.Fake.RaiseRcChat("Server: File found (y*): b/y1.png [file]");
+        Assert.Equal(["b/y1.png"], FindLines(window).Select(line => line.File));
+    }
+
+    [AvaloniaFact]
+    public void A_typed_find_still_clears_the_list_and_selects_the_tab()
+    {
+        using TestSession test = NewSession();
+        var clock = new Clock();
+        MainWindow window = ShowMain(test, () => clock.Now);
+        test.Fake.RaiseRcChat(FoundLine);
+        TestUi.Find<TabControl>(window, "ChatTabs").SelectedIndex = 0;
+        Enter(window, "/find x.png");
+        ChatTab tab = window.TabNamed(MainWindow.FindTabName)!;
+        Assert.Empty(FindLines(window));
+        Assert.Same(tab.Item, TestUi.Find<TabControl>(window, "ChatTabs").SelectedItem);
+        test.Fake.RaiseRcChat("Server: File found (x.png): levels/x.png [file]");
+        Assert.Single(FindLines(window));
+    }
+
+    [AvaloniaFact]
+    public void Find_answers_stay_in_the_rc_chat_without_separate_find_results()
+    {
+        using TestSession test = NewSession(o => o with { SeparateFindResults = false });
+        MainWindow window = ShowMain(test);
+        test.Fake.RaiseRcChat(FoundLine);
+        Assert.Null(window.TabNamed(MainWindow.FindTabName));
+        Assert.Contains("File found", window.MainChat.Text);
+    }
+
+    [AvaloniaFact]
+    public void Other_chat_lines_never_start_a_find_list_and_a_closed_tab_can_start_again()
+    {
+        using TestSession test = NewSession();
+        MainWindow window = ShowMain(test);
+        test.Fake.RaiseRcChat("Server: hello there");
+        test.Fake.RaiseRcChat("[12:00] levels/x.png: 12 byte, 1 file");
+        test.Fake.RaiseRcChat("Server: File found nothing");
+        Assert.Null(window.TabNamed(MainWindow.FindTabName));
+        Assert.Contains("hello there", window.MainChat.Text);
+
+        test.Fake.RaiseRcChat(FoundLine);
+        ChatTab tab = window.TabNamed(MainWindow.FindTabName)!;
+        ClickMenu(((ContextMenu)tab.Item.ContextMenu!).Items.OfType<MenuItem>().Single());
+        Assert.Null(window.TabNamed(MainWindow.FindTabName));
+
+        test.Fake.RaiseRcChat(FoundLine);
+        Assert.Single(FindLines(window));
+        Assert.Same(window.TabNamed(MainWindow.FindTabName)!.Item, TestUi.Find<TabControl>(window, "ChatTabs").SelectedItem);
+    }
+
+    [AvaloniaFact]
+    public void The_parser_starts_a_list_by_itself_after_three_seconds()
+    {
+        var clock = new Clock();
+        var parser = new FindResultsParser(() => clock.Now);
+        Assert.False(parser.TryParse("Server: hello", out _, out _));
+        Assert.True(parser.TryParse(FoundLine, out _, out bool first));
+        Assert.True(first);
+        clock.Advance(TimeSpan.FromSeconds(3));
+        Assert.True(parser.TryParse(FoundLine, out _, out bool within));
+        Assert.False(within);
+        clock.Advance(TimeSpan.FromSeconds(3.1));
+        Assert.True(parser.TryParse(FoundLine, out _, out bool later));
+        Assert.True(later);
+        parser.Reset();
+        Assert.False(parser.Active);
+    }
+
+    [AvaloniaFact]
+    public void A_header_always_starts_a_new_list_but_a_headerless_answer_waits_three_seconds()
+    {
+        var clock = new Clock();
+        var parser = new FindResultsParser(() => clock.Now);
+        Assert.True(parser.TryParse("Game files found (relative to a/, max 100):", out _, out bool first));
+        Assert.True(first);
+        clock.Advance(TimeSpan.FromSeconds(0.5));
+        Assert.True(parser.TryParse("[1] a/x1.png: 10 byte, today", out _, out bool entry));
+        Assert.False(entry);
+        // A second find a second later (an agent sending two /find commands in a row) is a new list, not more lines of the first.
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(parser.TryParse("Game files found (relative to b/, max 100):", out _, out bool second));
+        Assert.True(second);
+        Assert.Equal("b/", parser.Base);
+        // Without a header the 3 seconds still decide.
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(parser.TryParse(FoundLine, out _, out bool within));
+        Assert.False(within);
+    }
+
     [AvaloniaFact]
     public void Irc_lines_get_a_tab_that_sends_and_closes()
+
     {
         using TestSession test = NewSession();
         MainWindow window = ShowMain(test);

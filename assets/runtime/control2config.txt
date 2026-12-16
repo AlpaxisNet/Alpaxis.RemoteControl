@@ -55,6 +55,7 @@ lspusageranking=true
 lspdetails=true
 lspparamhints=true
 scriptdiagnostics=true
+scriptfolding=false
 autocompletesource=https://api.gscript.dev/
 separatenc=false
 rctimestamps=true

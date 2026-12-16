@@ -133,6 +133,63 @@ public sealed class AttributesTextTests
         Assert.Equal(5, parsed.Colors![0]);
     }
 
+    // Whether the upload carries the image as a name (its bytes are in it) and what the server would read back.
+    private static (bool AsName, string? Back) Uploaded(string property, string image)
+    {
+        var attributes = new PlayerAttributes();
+        switch (property)
+        {
+            case "head": attributes.HeadImage = image; break;
+            case "sword": attributes.SwordImage = image; break;
+            default: attributes.ShieldImage = image; break;
+        }
+
+        byte[] upload = attributes.EncodeForUpload("Bob");
+        byte[] name = System.Text.Encoding.ASCII.GetBytes(image);
+        bool asName = upload.AsSpan().IndexOf(name) >= 0;
+        PlayerAttributes back = PlayerAttributes.Decode(new PacketWriter().WriteGShort(1).WriteBytes(upload).ToArray())!;
+        return (asName, property switch { "head" => back.HeadImage, "sword" => back.SwordImage, _ => back.ShieldImage });
+    }
+
+    [Theory]
+    [InlineData("head0.png", false)]
+    [InlineData("head12.png", false)]
+    [InlineData("head99.png", false)]
+    [InlineData("head100.png", true)]
+    [InlineData("head012.png", true)]
+    [InlineData("head12x.png", true)]
+    [InlineData("head_jack96.png", true)]
+    [InlineData("head+5.png", true)]
+    [InlineData("head-1.png", true)]
+    [InlineData("head 7.png", true)]
+    [InlineData("headx.png", true)]
+    public void A_head_image_is_a_number_only_when_its_middle_is_exactly_a_number(string image, bool asName)
+    {
+        (bool name, string? back) = Uploaded("head", image);
+        Assert.Equal(asName, name);
+        // A name comes back as it was; a number comes back as the numbered default image (the decoder gives it the .gif extension).
+        Assert.Equal(asName ? image : "head" + image[4..^4] + ".gif", back);
+    }
+
+    [Theory]
+    [InlineData("sword", "sword2.png", false)]
+    [InlineData("sword", "sword1.gif", false)]
+    [InlineData("sword", "sword4.png", false)]
+    [InlineData("sword", "sword2abc.png", true)]
+    [InlineData("sword", "sword02.png", true)]
+    [InlineData("sword", "sword0.png", true)]
+    [InlineData("sword", "sword5.png", true)]
+    [InlineData("shield", "shield3.gif", false)]
+    [InlineData("shield", "shield1.gif", false)]
+    [InlineData("shield", "shield3x.gif", true)]
+    [InlineData("shield", "shield4.gif", true)]
+    public void A_sword_or_shield_image_is_an_index_only_when_its_middle_is_exactly_one(string property, string image, bool asName)
+    {
+        (bool name, string? back) = Uploaded(property, image);
+        Assert.Equal(asName, name);
+        Assert.Equal(asName ? image : property + image[property.Length..^4] + ".gif", back);
+    }
+
     [Fact]
     public void Wire_encoding_round_trips_through_the_server_layout()
     {

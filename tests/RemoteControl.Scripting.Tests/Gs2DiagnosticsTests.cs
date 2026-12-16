@@ -61,6 +61,50 @@ public sealed class Gs2DiagnosticsTests
     public void PutNpc2TakesThreeArguments() =>
         Assert.False(Has(Gs2Diagnostics.Analyze("putnpc2(1.5, 2.5, \"script\");"), DiagnosticSeverity.Warning, "putnpc2() expects"));
 
+    // ---- A function the script declares is the script's own, never the built-in of the same name ----
+
+    // "open" is a function of the server's API that takes two arguments (it is not in the built-in table).
+    private static bool Expects(string source, string name) =>
+        Has(Gs2Diagnostics.Analyze(source, Api(new ApiFunctionSignature("open", 2, 2))), DiagnosticSeverity.Warning, name + "() expects");
+
+    [Fact]
+    public void ADeclarationIsNotACallOfTheBuiltInOfTheSameName()
+    {
+        Assert.True(Expects("open();", "open"));
+        Assert.False(Expects("public function open() { }", "open"));
+        Assert.False(Expects("function open() { }", "open"));
+        Assert.False(Expects("function open(a, b, c) { }", "open"));
+        Assert.False(Expects("public function open() { toggleEditor(); }", "open"));
+        Assert.False(Expects("PUBLIC FUNCTION OPEN() { }", "open"));
+    }
+
+    [Fact]
+    public void ACallOfAFunctionTheScriptDeclaresIsNotCheckedAgainstTheBuiltIn()
+    {
+        const string declared = "function open() { }\nfunction onCreated() { open(); open(1, 2, 3); Open(1); }";
+        Assert.False(Expects(declared, "open"));
+        Assert.False(Expects(declared, "Open"));
+        // The same calls without the declaration are still checked, and so are built-ins the script does not declare.
+        Assert.True(Expects("function onCreated() { open(); }", "open"));
+        Assert.True(Expects("function onCreated() { open(1, 2, 3); }", "open"));
+        Assert.True(Expects(declared + "\nfunction onTimeout() { abs(); }", "abs"));
+    }
+
+    [Fact]
+    public void ADeclarationOfOneNameDoesNotSilenceAnotherBuiltIn()
+    {
+        const string source = "function open() { }\nfunction onCreated() { abs(); open(); }";
+        Assert.True(Expects(source, "abs"));
+        Assert.False(Expects(source, "open"));
+    }
+
+    [Fact]
+    public void ADeclaredNameIsOnlyTheScriptsOwnFunctionNotAnApiOne()
+    {
+        IReadOnlyList<Diagnostic> diagnostics = Gs2Diagnostics.Analyze("function customCall() { }\ncustomCall(1);", Api(new ApiFunctionSignature("customCall", 2, 2)));
+        Assert.False(Has(diagnostics, DiagnosticSeverity.Warning, "customCall() expects"));
+    }
+
     [Fact]
     public void ApiArityIsChecked()
     {

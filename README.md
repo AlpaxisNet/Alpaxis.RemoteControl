@@ -98,6 +98,10 @@ nothing rather than guess. Everything needs the option `lsp` ("LSP / autocomplet
 | `lspusageranking`, `lspdetails` | ranking completion by use, and the type and documentation beside suggestions |
 | `lspparamhints` | inline parameter names in calls |
 
+The suggestion list is compact, like the suggest widget of VS Code but in the colours of the editor theme: one line per proposal (a kind letter, the name with what you typed marked, the type and the scope, dim), twelve lines before it scrolls, and under it the signature and up to three lines of documentation of the selected one (`lspdetails`). It follows the editor zoom, and sits above the caret line when there is no room below.
+
+Blocks and multi-line comments fold with a box in the margin and a line down to where they close, as in Notepad++ (off until you switch on `scriptfolding`, "Code folding", under Options > Script; Alt+0 folds all, Alt+Shift+0 opens all, Ctrl+Shift+[ and Ctrl+Shift+] fold and open the block at the caret).
+
 ## Your files
 
 Everything of yours is in one folder: `%LOCALAPPDATA%\GScriptRC` on Windows, `~/.config/GScriptRC` on Linux.

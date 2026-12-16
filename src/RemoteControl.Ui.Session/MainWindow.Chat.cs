@@ -72,7 +72,7 @@ internal sealed partial class MainWindow
     public const string FindTabName = "Find Results";
 
     private readonly List<ChatTab> _tabs = [];
-    private readonly FindResultsParser _find = new();
+    private FindResultsParser _find = new();
     private ChatTab _main = null!;
     private ChatTab? _findTab;
 
@@ -274,8 +274,10 @@ internal sealed partial class MainWindow
     private bool TryFindResult(string text)
     {
         if (!_find.TryParse(text, out FindResultLine? line, out bool header) || line is null) return false;
-        if (header && _findTab is null) _findTab = AddTab(FindTabName, ChatTabKind.FindResults, closable: true, select: true);
-        if (_findTab?.Results is null) return false;
+        if (_findTab is null) _findTab = AddTab(FindTabName, ChatTabKind.FindResults, closable: true, select: true);
+        else if (header) _findTab.Results?.Clear();
+        if (header) ChatTabs.SelectedItem = _findTab.Item;
+        if (_findTab.Results is null) return false;
         _findTab.Results.Add(line);
         while (_findTab.Results.Count > ChatView.DefaultMaximumLines) _findTab.Results.RemoveAt(0);
         return true;

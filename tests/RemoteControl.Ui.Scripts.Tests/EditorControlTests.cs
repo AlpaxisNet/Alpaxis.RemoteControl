@@ -383,9 +383,8 @@ public sealed class EditorControlTests
             Assert.Equal((7, 17), editor.BracketPair);
             TestUi.Settle();
             Assert.True(editor.Minimap.MarkerVisible);
-            Assert.InRange(editor.Minimap.MarkerHeight, 12, 48);
-            Assert.Equal(12, MinimapView.MarkerHeightFor(100, 1, 1000));
-            Assert.Equal(48, MinimapView.MarkerHeightFor(400, 900, 1000));
+            Assert.InRange(editor.Minimap.MarkerHeight, MinimapView.MinimumBoxHeight, editor.Minimap.Bounds.Height);
+            Assert.Equal(180, MinimapView.BoxForLines(400, 400, 0, 0, 90).Height, 3);
         }
     }
 
