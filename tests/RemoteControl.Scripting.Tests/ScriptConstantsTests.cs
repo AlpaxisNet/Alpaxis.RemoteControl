@@ -44,8 +44,9 @@ public sealed class ScriptConstantsTests
         new ApiDefinition("seteffectmode", "function", ["mode"], scope: "script"),
     ]);
 
-    // The script of the user's report.
-    private const string Report = """
+    // The script of the user's report. Its lines end in "\n" whatever the checkout made of the line breaks of this file; the
+    // tests of the model run it with "\r\n" too.
+    private static readonly string Report = """
         // Drawing modes of seteffectmode: 0 light, 1 normal, 2 shadow.
         const MODE_LIGHT = 0;
         const MODE_NORMAL = 1;
@@ -57,7 +58,10 @@ public sealed class ScriptConstantsTests
         function onCreated() {
           echo(|);
         }
-        """;
+        """.ReplaceLineEndings("\n");
+
+    // The line breaks a script may have: the model reads both alike.
+    public static TheoryData<string> LineBreaks => new() { "\n", "\r\n" };
 
     private static IntelligenceContext Context(string text, IClassSource? classes = null) =>
         new(ScriptModel.Build(text), Api, classes ?? NoClassSource.Instance, NoGameNames.Instance);
@@ -104,10 +108,11 @@ public sealed class ScriptConstantsTests
         return at;
     }
 
-    [Fact]
-    public void The_model_records_each_constant_with_its_value_type_and_comment()
+    [Theory]
+    [MemberData(nameof(LineBreaks))]
+    public void The_model_records_each_constant_with_its_value_type_and_comment(string lineBreak)
     {
-        (string text, _) = Split(Report);
+        (string text, _) = Split(Report.ReplaceLineEndings(lineBreak));
         ScriptModel model = ScriptModel.Build(text);
 
         Assert.Equal(["MODE_LIGHT", "MODE_NORMAL", "MODE_SHADOW", "WORLD_IMG", "DEFAULT_IMAGE", "SCRIPT_IMG"], model.Constants.Select(constant => constant.Name).ToArray());
@@ -119,7 +124,9 @@ public sealed class ScriptConstantsTests
         Assert.Equal("0", light.Value);
         Assert.Equal(ScriptSide.Server, light.Side);
         Assert.Equal("Drawing modes of seteffectmode: 0 light, 1 normal, 2 shadow.", light.Doc);
-        Assert.Equal(text.IndexOf("const MODE_NORMAL", StringComparison.Ordinal) - 1, light.End);
+        // The declaration ends after its ";", before the line break, however long the break is.
+        Assert.Equal(text.IndexOf("0;", light.NameStart, StringComparison.Ordinal) + "0;".Length, light.End);
+        Assert.Equal(text.IndexOf("const MODE_NORMAL", StringComparison.Ordinal) - lineBreak.Length, light.End);
 
         // A comment belongs to the declaration right under it only.
         Assert.Equal(string.Empty, model.Constants[1].Doc);
@@ -130,8 +137,9 @@ public sealed class ScriptConstantsTests
         Assert.Equal("The index of the image in the level.", model.Constants[5].Doc);
     }
 
-    [Fact]
-    public void The_model_reads_literals_expressions_and_documentation_comments()
+    [Theory]
+    [MemberData(nameof(LineBreaks))]
+    public void The_model_reads_literals_expressions_and_documentation_comments(string lineBreak)
     {
         string text = """
             /** The speed of a walk, in tiles per second. */
@@ -144,7 +152,7 @@ public sealed class ScriptConstantsTests
             }
             const UNFINISHED = 3
             const NEXT = 4;
-            """;
+            """.ReplaceLineEndings(lineBreak);
         ScriptModel model = ScriptModel.Build(text);
         Dictionary<string, ConstantInfo> byName = model.Constants.ToDictionary(constant => constant.Name);
 
@@ -173,7 +181,7 @@ public sealed class ScriptConstantsTests
             const NO_VALUE;
             const = 4;
             const 5 = 6;
-            """;
+            """.ReplaceLineEndings("\n");
         Assert.Empty(ScriptModel.Build(text).Constants);
     }
 

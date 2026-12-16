@@ -180,7 +180,7 @@ public sealed class OptionsWindowTests
         box.IsChecked = true;
         TestUi.Settle();
         Assert.True(test.Environment.Options.ScriptFolding);
-        Assert.Contains("\nscriptfolding=true\n", File.ReadAllText(test.Environment.Paths.OptionsFile));
+        Assert.Contains("\nscriptfolding=true\n", File.ReadAllText(test.Environment.Paths.OptionsFile).ReplaceLineEndings("\n"));
     }
 
     [AvaloniaFact]
