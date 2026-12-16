@@ -139,6 +139,64 @@ public sealed class OptionsTests
         Assert.Empty(again.UnknownEntries);
     }
 
+    /// <summary>The twelve switches of the script intelligence, each meaningful only while <c>lsp</c> is on.</summary>
+    private static readonly string[] s_intelligenceKeys =
+    [
+        OptionKeys.LspContext, OptionKeys.LspFinders, OptionKeys.LspHover, OptionKeys.LspSignature, OptionKeys.LspClasses, OptionKeys.LspLiveText,
+        OptionKeys.LspReferences, OptionKeys.LspDefinition, OptionKeys.LspUsages, OptionKeys.LspUsageRanking, OptionKeys.LspDetails, OptionKeys.LspParameterHints,
+    ];
+
+    [Fact]
+    public void Every_option_defaults_to_true()
+    {
+        Assert.Equal(
+            ["lspcontext", "lspfinders", "lsphover", "lspsignature", "lspclasses", "lsplivetext", "lspreferences", "lspdefinition", "lspusages", "lspusageranking", "lspdetails", "lspparamhints"],
+            s_intelligenceKeys);
+        RcOptions o = RcOptions.Defaults;
+        Assert.True(o.LspContext && o.LspFinders && o.LspHover && o.LspSignature && o.LspClasses && o.LspLiveText);
+        Assert.True(o.LspReferences && o.LspDefinition && o.LspUsages && o.LspUsageRanking && o.LspDetails && o.LspParameterHints);
+        foreach (string key in s_intelligenceKeys)
+        {
+            Assert.Contains(key, RcOptions.Keys);
+            Assert.Equal("true", o.GetValue(key));
+        }
+    }
+
+    [Fact]
+    public void Old_file_without_the_keys_loads_with_defaults()
+    {
+        using var install = new TestInstall();
+        File.WriteAllText(install.Paths.OptionsFile, "theme=nord\nlsp=true\nscriptdiagnostics=false\n");
+        var store = new OptionsStore(install.Paths);
+        Assert.Equal(OptionsLoadStatus.Loaded, store.Load().Status);
+        Assert.True(store.Current.LspParameterHints);
+        Assert.True(store.Current.LspContext);
+        Assert.False(store.Current.ScriptDiagnostics);
+        Assert.Empty(store.UnknownEntries);
+        Assert.Equal("theme=nord\nlsp=true\nscriptdiagnostics=false\n", File.ReadAllText(install.Paths.OptionsFile));
+    }
+
+    [Fact]
+    public void Keys_round_trip_through_save_and_load()
+    {
+        using var install = new TestInstall();
+        var store = new OptionsStore(install.Paths);
+        store.Load();
+        Assert.Equal(OptionsSaveStatus.Saved, store.Update(o => o with
+        {
+            LspContext = false, LspFinders = false, LspHover = false, LspSignature = false, LspClasses = false, LspLiveText = false,
+            LspReferences = false, LspDefinition = false, LspUsages = false, LspUsageRanking = false, LspDetails = false, LspParameterHints = false,
+        }));
+        string text = File.ReadAllText(install.Paths.OptionsFile);
+        foreach (string key in s_intelligenceKeys) Assert.Contains("\n" + key + "=false\n", text);
+
+        var restored = new OptionsStore(install.Paths);
+        Assert.Equal(OptionsLoadStatus.Loaded, restored.Load().Status);
+        foreach (string key in s_intelligenceKeys) Assert.Equal("false", restored.Current.GetValue(key));
+        Assert.True(restored.Current.Lsp);
+        Assert.Equal(store.Current, restored.Current);
+    }
+
     [Fact]
     public void Unknown_keys_survive_a_rewrite()
     {

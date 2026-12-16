@@ -1,3 +1,5 @@
+using RemoteControl.Scripting.Server;
+
 namespace RemoteControl.Scripting;
 
 /// <summary>
@@ -118,13 +120,6 @@ public sealed class ApiDefinition
 /// </summary>
 public sealed class ApiDefinitionSet
 {
-    private static readonly string[] GuiClasses =
-    {
-        "GuiControl", "GuiMLTextCtrl", "GuiScrollCtrl", "GuiTextCtrl", "GuiTextEditCtrl", "GuiTextListCtrl", "GuiArrayCtrl", "GuiButtonCtrl",
-        "GuiBitmapCtrl", "GuiBitmapButtonCtrl", "GuiCheckBoxCtrl", "GuiContainer", "GuiWindowCtrl", "GuiCanvas", "GuiPopUpMenuCtrl", "GuiShowImgCtrl",
-        "GuiStretchCtrl", "GuiProgressCtrl", "GuiRadioCtrl",
-    };
-
     private readonly ApiDefinition[] definitions;
 
     private ApiDefinitionSet(ApiDefinition[] definitions, bool remoteLoaded)
@@ -134,7 +129,7 @@ public sealed class ApiDefinitionSet
     }
 
     /// <summary>The built-in additions merged into every set: the Gui control classes (parameter <c>name</c>) and the property <c>visible</c>.</summary>
-    public static IReadOnlyList<ApiDefinition> BuiltInDefinitions { get; } = GuiClasses
+    public static IReadOnlyList<ApiDefinition> BuiltInDefinitions { get; } = GuiCatalog.ControlTypeNames
         .Select(name => new ApiDefinition(name, "class", new[] { "name" }))
         .Append(new ApiDefinition("visible", "property"))
         .ToArray();
@@ -180,6 +175,34 @@ public sealed class ApiDefinitionSet
             if (string.CompareOrdinal(definitions[middle].SearchName, key) < 0) low = middle + 1; else high = middle;
         }
         return low < definitions.Length && definitions[low].SearchName == key ? definitions[low] : null;
+    }
+
+    /// <summary>
+    /// The definitions of the members of a type: those named <c>type.member</c>, found case-insensitively, each returned with the
+    /// member name alone as its name and its other fields kept, in name order.
+    /// </summary>
+    /// <param name="typeName">The type name, for example <c>GuiWindowCtrl</c>; null, empty or unknown gives an empty list.</param>
+    /// <returns>The member definitions.</returns>
+    public IReadOnlyList<ApiDefinition> MembersOf(string? typeName)
+    {
+        if (string.IsNullOrEmpty(typeName)) return Array.Empty<ApiDefinition>();
+        string prefix = typeName.ToLowerInvariant() + ".";
+        int low = 0, high = definitions.Length;
+        while (low < high)
+        {
+            int middle = low + (high - low) / 2;
+            if (string.CompareOrdinal(definitions[middle].SearchName, prefix) < 0) low = middle + 1; else high = middle;
+        }
+        var members = new List<ApiDefinition>();
+        for (int index = low; index < definitions.Length; index++)
+        {
+            ApiDefinition definition = definitions[index];
+            if (!definition.SearchName.StartsWith(prefix, StringComparison.Ordinal)) break;
+            if (definition.Name.Length <= prefix.Length) continue;
+            members.Add(new ApiDefinition(definition.Name.Substring(prefix.Length), definition.Type, definition.Parameters, definition.Returns,
+                definition.Scope, definition.Description, definition.Example));
+        }
+        return members;
     }
 
     /// <summary>

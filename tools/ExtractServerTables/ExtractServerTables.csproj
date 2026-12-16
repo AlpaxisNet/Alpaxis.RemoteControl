@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Reads the game server's script inventory (a checkout of Alpaxis.Suite) and writes ServerCatalog.Data.g.cs and docs/SERVER-TABLES.md. Run by hand; the build and the tests never need the Suite. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ExtractServerTables</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\RemoteControl.Scripting\RemoteControl.Scripting.csproj" />
+  </ItemGroup>
+</Project>

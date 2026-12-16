@@ -1,3 +1,6 @@
+using RemoteControl.Scripting.Intelligence;
+using RemoteControl.Scripting.Semantics;
+
 namespace RemoteControl.Scripting;
 
 /// <summary>One block of popover text.</summary>
@@ -39,12 +42,37 @@ public static class HoverInfo
     /// <param name="diagnostics">The diagnostics of the text (may be null).</param>
     /// <param name="definitions">The API definitions (may be null).</param>
     /// <param name="localFunctions">The script's functions (may be null).</param>
+    /// <param name="context">
+    /// What the editor knows by context, or null for the hover as it always was. With a context, the definition part comes from
+    /// <see cref="ScriptIntelligence.Hover"/> (its model is rebuilt from <paramref name="text"/> when it was built from another
+    /// text); inside a comment or a string only the diagnostics are shown; and when the context has no opinion or fails, the
+    /// definition is found as without a context.
+    /// </param>
     /// <returns>The content, or null when there is nothing to show (also at a line end).</returns>
-    public static HoverContent? At(string? text, int offset, IReadOnlyList<Diagnostic>? diagnostics, ApiDefinitionSet? definitions, IReadOnlyList<ApiDefinition>? localFunctions = null)
+    public static HoverContent? At(string? text, int offset, IReadOnlyList<Diagnostic>? diagnostics, ApiDefinitionSet? definitions, IReadOnlyList<ApiDefinition>? localFunctions = null,
+        IntelligenceContext? context = null)
     {
         string source = text ?? string.Empty;
         if (offset < 0 || offset >= source.Length) return null;
         if (!WordRange(source, offset, out int start, out int end)) return null;
+        HoverContent? semantic = null;
+        bool quiet = false;
+        if (context != null)
+        {
+            try
+            {
+                IntelligenceContext current = context.Model != null && string.Equals(context.Model.Text, source, StringComparison.Ordinal)
+                    ? context
+                    : context with { Model = ScriptModel.Build(source) };
+                semantic = ScriptIntelligence.Hover(current, offset);
+                quiet = semantic == null && ScriptIntelligence.IsCommentOrString(source, offset);
+            }
+            catch (Exception)
+            {
+                semantic = null;
+                quiet = false;
+            }
+        }
         var blocks = new List<HoverBlock>();
         if (diagnostics != null)
         {
@@ -56,6 +84,12 @@ public static class HoverInfo
             }
             if (messages.Count > 0) blocks.Add(new HoverBlock(string.Join("\n", messages), true));
         }
+        if (semantic != null)
+        {
+            blocks.AddRange(semantic.Blocks);
+            return new HoverContent(semantic.WordStart, semantic.WordLength, blocks, semantic.Definition);
+        }
+        if (quiet) return blocks.Count == 0 ? null : new HoverContent(start, end - start, blocks, null);
         string word = source.Substring(start, end - start);
         ApiDefinition? definition = word.Length == 0 ? null : (definitions ?? ApiDefinitionSet.Create(Array.Empty<ApiDefinition>())).Resolve(word, localFunctions);
         if (definition != null)
@@ -100,11 +134,20 @@ public sealed record SignaturePart(string Text, bool Bold = false, bool Italic =
 /// <param name="CallName">The (possibly dotted) name before the innermost unclosed '('.</param>
 /// <param name="OpenOffset">Offset of that '('.</param>
 /// <param name="ArgumentIndex">Number of top-level commas between the '(' and the caret.</param>
-/// <param name="ActiveParameter">The highlighted parameter: <paramref name="ArgumentIndex"/> clamped to the last parameter, or -1 without parameters.</param>
+/// <param name="ActiveParameter">
+/// The highlighted parameter: <paramref name="ArgumentIndex"/> clamped to the last parameter, or -1 without parameters. A hint by
+/// context (<see cref="ScriptIntelligence.Signature"/>) gives the same value as the old hint for the same call.
+/// </param>
 /// <param name="Definition">The definition shown.</param>
 /// <param name="Parts">The popover text as styled parts, in the C++ markup order.</param>
 public sealed record SignatureHelpResult(string CallName, int OpenOffset, int ArgumentIndex, int ActiveParameter, ApiDefinition Definition, IReadOnlyList<SignaturePart> Parts)
 {
+    /// <summary>
+    /// What the documentation comment of the function says of the active parameter (<c>name (type): text</c>); empty when the
+    /// function has no such documentation. Only a hint by context fills it; it is also the line after the parameters in <see cref="Parts"/>.
+    /// </summary>
+    public string ParameterDocumentation { get; init; } = string.Empty;
+
     /// <summary>The parts as plain text.</summary>
     /// <returns>The text.</returns>
     public string ToPlainText() => string.Concat(Parts.Select(part => part.Text));
@@ -121,24 +164,58 @@ public static class SignatureHelp
     /// <param name="caretOffset">The caret.</param>
     /// <param name="definitions">The API definitions (may be null).</param>
     /// <param name="localFunctions">The script's functions (may be null).</param>
+    /// <param name="context">
+    /// What the editor knows by context, or null for the hint as it always was. With a context, <see cref="ScriptIntelligence.Signature"/>
+    /// answers first (its model is rebuilt from <paramref name="text"/> when it was built from another text), which also sees calls
+    /// that run over several lines; when it has no opinion or fails, the hint is found as without a context. When the context
+    /// answers, <paramref name="definitions"/> and <paramref name="localFunctions"/> are ignored: <see cref="IntelligenceContext.Api"/>
+    /// and the model of the context are used instead, so the caller must pass values that agree with them.
+    /// </param>
     /// <returns>The hint, or null when there is no call or the definition has nothing to show.</returns>
-    public static SignatureHelpResult? At(string? text, int caretOffset, ApiDefinitionSet? definitions, IReadOnlyList<ApiDefinition>? localFunctions = null)
+    public static SignatureHelpResult? At(string? text, int caretOffset, ApiDefinitionSet? definitions, IReadOnlyList<ApiDefinition>? localFunctions = null,
+        IntelligenceContext? context = null)
     {
         string source = text ?? string.Empty;
         int caret = Math.Clamp(caretOffset, 0, source.Length);
+        if (context != null)
+        {
+            try
+            {
+                IntelligenceContext current = context.Model != null && string.Equals(context.Model.Text, source, StringComparison.Ordinal)
+                    ? context
+                    : context with { Model = ScriptModel.Build(source) };
+                if (ScriptIntelligence.Signature(current, caret) is { } semantic) return semantic;
+            }
+            catch (Exception)
+            {
+                // Any failure of the new path: the hint is found as it always was.
+            }
+        }
         int lineStart = TextHelpers.LineStart(source, caret);
         string line = source.Substring(lineStart, caret - lineStart);
         if (!FindActiveCall(line, out int open, out string name, out int argument)) return null;
         ApiDefinition? definition = (definitions ?? ApiDefinitionSet.Create(Array.Empty<ApiDefinition>())).Resolve(name, localFunctions);
         if (definition == null || !definition.HasSignatureDetails) return null;
+        int active = definition.Parameters.Count > 0 ? Math.Min(argument, definition.Parameters.Count - 1) : -1;
+        return Describe(name, lineStart + open, argument, active, definition, string.Empty);
+    }
+
+    /// <summary>The popover of a call: the signature, kind, parameters (the active one underlined), what it returns, its description and example.</summary>
+    /// <param name="name">The name of the call.</param>
+    /// <param name="openOffset">Offset of the '('.</param>
+    /// <param name="argument">The number of commas of the call before the caret.</param>
+    /// <param name="active">The active parameter, or -1.</param>
+    /// <param name="definition">What the call calls.</param>
+    /// <param name="parameterDocumentation">What the documentation says of the active parameter, or an empty text.</param>
+    /// <returns>The hint.</returns>
+    internal static SignatureHelpResult Describe(string name, int openOffset, int argument, int active, ApiDefinition definition, string parameterDocumentation)
+    {
         var parts = new List<SignaturePart> { new(definition.Signature, Bold: true) };
         string kind = definition.Type.Length == 0 && definition.Scope.Length == 0 ? string.Empty
             : definition.Type + (definition.Scope.Length == 0 ? string.Empty : "  " + definition.Scope.ToUpperInvariant());
         if (kind.Length > 0) { parts.Add(new SignaturePart("  ")); parts.Add(new SignaturePart(kind, Italic: true)); }
-        int active = -1;
         if (definition.Parameters.Count > 0)
         {
-            active = Math.Min(argument, definition.Parameters.Count - 1);
             parts.Add(new SignaturePart("\n"));
             for (int index = 0; index < definition.Parameters.Count; ++index)
             {
@@ -146,10 +223,11 @@ public static class SignatureHelp
                 parts.Add(index == active ? new SignaturePart(definition.Parameters[index], Bold: true, Underline: true) : new SignaturePart(definition.Parameters[index]));
             }
         }
+        if (parameterDocumentation.Length > 0) parts.Add(new SignaturePart("\n" + parameterDocumentation));
         if (definition.Returns.Length > 0) { parts.Add(new SignaturePart("\n")); parts.Add(new SignaturePart("Returns:", Bold: true)); parts.Add(new SignaturePart(" " + definition.Returns)); }
         if (definition.Description.Length > 0) parts.Add(new SignaturePart("\n" + definition.Description));
         if (definition.Example.Length > 0) { parts.Add(new SignaturePart("\n\n")); parts.Add(new SignaturePart("Example:", Bold: true)); parts.Add(new SignaturePart("\n" + definition.Example)); }
-        return new SignatureHelpResult(name, lineStart + open, argument, active, definition, parts);
+        return new SignatureHelpResult(name, openOffset, argument, active, definition, parts) { ParameterDocumentation = parameterDocumentation };
     }
 
     /// <summary>The call context of a line prefix.</summary>

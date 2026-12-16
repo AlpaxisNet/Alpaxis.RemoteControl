@@ -86,6 +86,12 @@ public interface IRcSession : IDisposable
     /// <summary>The upload limit the server announced, in bytes, or 0 (RClib <c>rc_get_max_upload_file_size</c>).</summary>
     long MaxUploadFileSize { get; }
 
+    /// <summary>
+    /// The account's own rights, as the server last answered <see cref="RequestMyRightsAsync"/> on this connection; <c>null</c> until an
+    /// answer arrived (a server that does not know the request never answers). A new session (a reconnect) starts with <c>null</c>.
+    /// </summary>
+    RcMyRights? MyRights { get; }
+
     /// <summary>The list server's simple server list, from the last <see cref="RequestServerListAsync"/>.</summary>
     IReadOnlyList<SimpleServerEntry> GameServers { get; }
 
@@ -237,6 +243,12 @@ public interface IRcSession : IDisposable
 
     /// <summary>The upload limit arrived (RClib <c>on_max_upload_file_size</c>).</summary>
     event EventHandler<ValueEventArgs<long>>? MaxUploadFileSizeReceived;
+
+    /// <summary>
+    /// The account's own rights arrived, on the RC connection: the answer to <see cref="RequestMyRightsAsync"/>, or the server's push
+    /// when the account's rights changed. <see cref="MyRights"/> holds them before the event is raised.
+    /// </summary>
+    event EventHandler<MyRightsEventArgs>? MyRightsReceived;
 
     /// <summary>A file-browser message (RClib <c>on_filebrowser_message</c>, also for <c>PLO_FILESENDFAILED</c>).</summary>
     event EventHandler<TextEventArgs>? FileBrowserMessageReceived;
@@ -511,6 +523,14 @@ public interface IRcSession : IDisposable
     /// <summary>Requests the server options (RClib <c>rc_request_server_options</c>).</summary>
     /// <returns>Whether it was sent.</returns>
     Task<bool> RequestServerOptionsAsync();
+
+    /// <summary>
+    /// Asks the game server for the account's own rights: the text <c>GraalEngine,getmyrights</c> (needs no right). The session sends it
+    /// by itself once its login is complete; the answer arrives as <see cref="MyRightsReceived"/>, and after the first request the server
+    /// pushes the rights again whenever they change. An older server never answers.
+    /// </summary>
+    /// <returns>Whether it was sent.</returns>
+    Task<bool> RequestMyRightsAsync();
 
     /// <summary>Uploads the server options (RClib <c>rc_upload_server_options</c>).</summary>
     /// <param name="content">The options text.</param>

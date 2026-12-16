@@ -219,6 +219,9 @@ public sealed partial class RcSession : IRcSession
     public event EventHandler<ValueEventArgs<long>>? MaxUploadFileSizeReceived;
 
     /// <inheritdoc />
+    public event EventHandler<MyRightsEventArgs>? MyRightsReceived;
+
+    /// <inheritdoc />
     public event EventHandler<TextEventArgs>? FileBrowserMessageReceived;
 
     /// <inheritdoc />

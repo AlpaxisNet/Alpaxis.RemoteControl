@@ -157,6 +157,42 @@ public sealed partial record RcOptions
     /// <summary>Enable autocomplete and signature help. Key <c>lsp</c>.</summary>
     public bool Lsp { get; init; } = true;
 
+    /// <summary>Complete by context: receivers, types, scopes and GUI blocks. Only used while <see cref="Lsp"/> is on. Key <c>lspcontext</c>.</summary>
+    public bool LspContext { get; init; } = true;
+
+    /// <summary>Complete the names inside <c>findweapon</c>, <c>findplayer</c>, <c>findnpc</c> and <c>findlevel</c>. Only used while <see cref="Lsp"/> is on. Key <c>lspfinders</c>.</summary>
+    public bool LspFinders { get; init; } = true;
+
+    /// <summary>Show hover information by context. Only used while <see cref="Lsp"/> is on. Key <c>lsphover</c>.</summary>
+    public bool LspHover { get; init; } = true;
+
+    /// <summary>Show signature help by context. Only used while <see cref="Lsp"/> is on. Key <c>lspsignature</c>.</summary>
+    public bool LspSignature { get; init; } = true;
+
+    /// <summary>Read classes, weapons and NPCs from the server. Only used while <see cref="Lsp"/> is on. Key <c>lspclasses</c>.</summary>
+    public bool LspClasses { get; init; } = true;
+
+    /// <summary>Let the other editors see the live text of open windows. Only used while <see cref="Lsp"/> is on. Key <c>lsplivetext</c>.</summary>
+    public bool LspLiveText { get; init; } = true;
+
+    /// <summary>Warn about references that cannot be resolved. Only used while <see cref="Lsp"/> is on. Key <c>lspreferences</c>.</summary>
+    public bool LspReferences { get; init; } = true;
+
+    /// <summary>Go to a definition with Ctrl+click and F12. Only used while <see cref="Lsp"/> is on. Key <c>lspdefinition</c>.</summary>
+    public bool LspDefinition { get; init; } = true;
+
+    /// <summary>Show where a name is used with Shift+F12. Only used while <see cref="Lsp"/> is on. Key <c>lspusages</c>.</summary>
+    public bool LspUsages { get; init; } = true;
+
+    /// <summary>Rank completion by how often each name is used. Only used while <see cref="Lsp"/> is on. Key <c>lspusageranking</c>.</summary>
+    public bool LspUsageRanking { get; init; } = true;
+
+    /// <summary>Show the type and documentation beside each suggestion. Only used while <see cref="Lsp"/> is on. Key <c>lspdetails</c>.</summary>
+    public bool LspDetails { get; init; } = true;
+
+    /// <summary>Show parameter names inline in calls. Only used while <see cref="Lsp"/> is on. Key <c>lspparamhints</c>.</summary>
+    public bool LspParameterHints { get; init; } = true;
+
     /// <summary>Enable script analysis. Key <c>scriptdiagnostics</c>.</summary>
     public bool ScriptDiagnostics { get; init; } = true;
 
@@ -406,6 +442,18 @@ public sealed partial record RcOptions
         fields.Add(OptionField.Flag("showlinenumbers", o => o.ShowLineNumbers, (o, v) => o with { ShowLineNumbers = v }));
         fields.Add(OptionField.Flag("minimap", o => o.Minimap, (o, v) => o with { Minimap = v }));
         fields.Add(OptionField.Flag("lsp", o => o.Lsp, (o, v) => o with { Lsp = v }));
+        fields.Add(OptionField.Flag("lspcontext", o => o.LspContext, (o, v) => o with { LspContext = v }));
+        fields.Add(OptionField.Flag("lspfinders", o => o.LspFinders, (o, v) => o with { LspFinders = v }));
+        fields.Add(OptionField.Flag("lsphover", o => o.LspHover, (o, v) => o with { LspHover = v }));
+        fields.Add(OptionField.Flag("lspsignature", o => o.LspSignature, (o, v) => o with { LspSignature = v }));
+        fields.Add(OptionField.Flag("lspclasses", o => o.LspClasses, (o, v) => o with { LspClasses = v }));
+        fields.Add(OptionField.Flag("lsplivetext", o => o.LspLiveText, (o, v) => o with { LspLiveText = v }));
+        fields.Add(OptionField.Flag("lspreferences", o => o.LspReferences, (o, v) => o with { LspReferences = v }));
+        fields.Add(OptionField.Flag("lspdefinition", o => o.LspDefinition, (o, v) => o with { LspDefinition = v }));
+        fields.Add(OptionField.Flag("lspusages", o => o.LspUsages, (o, v) => o with { LspUsages = v }));
+        fields.Add(OptionField.Flag("lspusageranking", o => o.LspUsageRanking, (o, v) => o with { LspUsageRanking = v }));
+        fields.Add(OptionField.Flag("lspdetails", o => o.LspDetails, (o, v) => o with { LspDetails = v }));
+        fields.Add(OptionField.Flag("lspparamhints", o => o.LspParameterHints, (o, v) => o with { LspParameterHints = v }));
         fields.Add(OptionField.Flag("scriptdiagnostics", o => o.ScriptDiagnostics, (o, v) => o with { ScriptDiagnostics = v }));
         fields.Add(OptionField.Text("autocompletesource", o => o.AutocompleteSource, (o, v) => o with { AutocompleteSource = v }));
         fields.Add(OptionField.Flag("separatenc", o => o.SeparateNc, (o, v) => o with { SeparateNc = v }));

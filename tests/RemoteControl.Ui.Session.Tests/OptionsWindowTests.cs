@@ -118,6 +118,55 @@ public sealed class OptionsWindowTests
         };
     }
 
+    private static readonly string[] s_intelligenceKeys =
+    [
+        OptionKeys.LspContext, OptionKeys.LspFinders, OptionKeys.LspHover, OptionKeys.LspSignature, OptionKeys.LspClasses, OptionKeys.LspLiveText,
+        OptionKeys.LspReferences, OptionKeys.LspDefinition, OptionKeys.LspUsages, OptionKeys.LspUsageRanking, OptionKeys.LspDetails, OptionKeys.LspParameterHints,
+    ];
+
+    [AvaloniaFact]
+    public void Boxes_are_disabled_while_lsp_is_off()
+    {
+        using var test = new TestSession(options: o => o with { Lsp = false });
+        OptionsWindow window = Show(test);
+        foreach (string key in s_intelligenceKeys)
+        {
+            var box = Assert.IsType<CheckBox>(window.Field(key));
+            Assert.Equal(key, box.Name);
+            Assert.False(box.IsEnabled, key);
+            Assert.True(box.IsChecked, key);
+        }
+        Assert.True(window.Field(OptionKeys.Lsp)!.IsEnabled);
+
+        var lsp = (CheckBox)window.Field(OptionKeys.Lsp)!;
+        lsp.IsChecked = true;
+        TestUi.Settle();
+        foreach (string key in s_intelligenceKeys) Assert.True(window.Field(key)!.IsEnabled, key);
+
+        test.Environment.SetOptions(o => o with { Lsp = false });
+        TestUi.Settle();
+        foreach (string key in s_intelligenceKeys) Assert.False(window.Field(key)!.IsEnabled, key);
+    }
+
+    [AvaloniaFact]
+    public void Options_window_shows_and_saves_the_boxes()
+    {
+        using var test = new TestSession(options: o => o with { LspLiveText = false });
+        OptionsWindow window = Show(test);
+        SelectTabOf(window, window.Field(OptionKeys.LspParameterHints)!);
+        foreach (string key in s_intelligenceKeys)
+            Assert.Equal(key != OptionKeys.LspLiveText, ((CheckBox)window.Field(key)!).IsChecked);
+
+        var hints = (CheckBox)window.Field(OptionKeys.LspParameterHints)!;
+        Assert.True(hints.IsEnabled);
+        hints.IsChecked = false;
+        TestUi.Settle();
+        Assert.False(test.Environment.Options.LspParameterHints);
+        Assert.True(test.Environment.Options.LspContext);
+        Assert.Contains("\nlspparamhints=false\n", File.ReadAllText(test.Environment.Paths.OptionsFile));
+        Shots.Save(window, "options-script-intelligence");
+    }
+
     [AvaloniaFact]
     public void Choosing_a_theme_syncs_colours_tint_and_syntax_theme()
     {

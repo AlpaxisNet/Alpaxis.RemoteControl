@@ -114,7 +114,9 @@ public sealed class EditorControlTests
             Assert.True(editor.IsCompletionOpen);
             CompletionRow echo = Assert.Single(editor.CompletionRows, row => row.Item.InsertText == "echo");
             Assert.Equal("GLOBAL", echo.Scope);
-            Assert.True(editor.CompletionRows.Count <= 16);
+            // Updated in Task 18 (an improvement): with the completion by context the list takes up to 150 proposals and scrolls,
+            // where the old engine stopped at 16.
+            Assert.True(editor.CompletionRows.Count <= RemoteControl.Scripting.Intelligence.ScriptIntelligence.MaximumProposals);
             editor.CompletionList.SelectedItem = echo;
             Assert.Contains("Writes a line", editor.CompletionPreviewText);
             Assert.True(editor.AcceptCompletion());

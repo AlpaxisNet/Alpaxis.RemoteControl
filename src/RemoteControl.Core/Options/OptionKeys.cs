@@ -138,6 +138,42 @@ public static class OptionKeys
     /// <summary>The key of <see cref="RcOptions.Lsp"/>.</summary>
     public const string Lsp = "lsp";
 
+    /// <summary>The key of <see cref="RcOptions.LspContext"/>.</summary>
+    public const string LspContext = "lspcontext";
+
+    /// <summary>The key of <see cref="RcOptions.LspFinders"/>.</summary>
+    public const string LspFinders = "lspfinders";
+
+    /// <summary>The key of <see cref="RcOptions.LspHover"/>.</summary>
+    public const string LspHover = "lsphover";
+
+    /// <summary>The key of <see cref="RcOptions.LspSignature"/>.</summary>
+    public const string LspSignature = "lspsignature";
+
+    /// <summary>The key of <see cref="RcOptions.LspClasses"/>.</summary>
+    public const string LspClasses = "lspclasses";
+
+    /// <summary>The key of <see cref="RcOptions.LspLiveText"/>.</summary>
+    public const string LspLiveText = "lsplivetext";
+
+    /// <summary>The key of <see cref="RcOptions.LspReferences"/>.</summary>
+    public const string LspReferences = "lspreferences";
+
+    /// <summary>The key of <see cref="RcOptions.LspDefinition"/>.</summary>
+    public const string LspDefinition = "lspdefinition";
+
+    /// <summary>The key of <see cref="RcOptions.LspUsages"/>.</summary>
+    public const string LspUsages = "lspusages";
+
+    /// <summary>The key of <see cref="RcOptions.LspUsageRanking"/>.</summary>
+    public const string LspUsageRanking = "lspusageranking";
+
+    /// <summary>The key of <see cref="RcOptions.LspDetails"/>.</summary>
+    public const string LspDetails = "lspdetails";
+
+    /// <summary>The key of <see cref="RcOptions.LspParameterHints"/>.</summary>
+    public const string LspParameterHints = "lspparamhints";
+
     /// <summary>The key of <see cref="RcOptions.ScriptDiagnostics"/>.</summary>
     public const string ScriptDiagnostics = "scriptdiagnostics";
 

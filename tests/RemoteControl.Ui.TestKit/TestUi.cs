@@ -231,6 +231,28 @@ public static class TestUi
         Settle();
     }
 
+    /// <summary>Presses a key and keeps it held (a modifier such as Ctrl) until <see cref="ReleaseKey"/>.</summary>
+    /// <param name="topLevel">The window.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="modifiers">Modifier keys held, the pressed one included.</param>
+    public static void HoldKey(TopLevel topLevel, Key key, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        ArgumentNullException.ThrowIfNull(topLevel);
+        topLevel.KeyPress(key, modifiers, PhysicalKey.None, null);
+        Settle();
+    }
+
+    /// <summary>Releases a key held with <see cref="HoldKey"/>.</summary>
+    /// <param name="topLevel">The window.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="modifiers">Modifier keys still held after the release.</param>
+    public static void ReleaseKey(TopLevel topLevel, Key key, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        ArgumentNullException.ThrowIfNull(topLevel);
+        if (topLevel.PlatformImpl is not null) topLevel.KeyRelease(key, modifiers, PhysicalKey.None, null);
+        Settle();
+    }
+
     /// <summary>The window a control is in.</summary>
     /// <param name="control">The control.</param>
     /// <returns>The window.</returns>

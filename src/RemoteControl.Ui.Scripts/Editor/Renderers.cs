@@ -9,9 +9,18 @@ namespace RemoteControl.Ui.Scripts;
 /// <summary>The underlines of the script analysis (C++ diagnostics tags): red and amber squiggles for errors and warnings, a blue line for information.</summary>
 internal sealed class DiagnosticsRenderer : IBackgroundRenderer
 {
-    private static readonly IPen ErrorPen = new Pen(new SolidColorBrush(Color.Parse("#f44747")), 1.2);
-    private static readonly IPen WarningPen = new Pen(new SolidColorBrush(Color.Parse("#e5a50a")), 1.2);
-    private static readonly IPen InfoPen = new Pen(new SolidColorBrush(Color.Parse("#4aa3df")), 1);
+    /// <summary>The colour of an error (its underline, and its severity in the hover).</summary>
+    internal static readonly Color ErrorColor = Color.Parse("#f44747");
+
+    /// <summary>The colour of a warning.</summary>
+    internal static readonly Color WarningColor = Color.Parse("#e5a50a");
+
+    /// <summary>The colour of an information.</summary>
+    internal static readonly Color InfoColor = Color.Parse("#4aa3df");
+
+    private static readonly IPen ErrorPen = new Pen(new SolidColorBrush(ErrorColor), 1.2);
+    private static readonly IPen WarningPen = new Pen(new SolidColorBrush(WarningColor), 1.2);
+    private static readonly IPen InfoPen = new Pen(new SolidColorBrush(InfoColor), 1);
 
     /// <summary>The diagnostics shown, sorted by start.</summary>
     public IReadOnlyList<Diagnostic> Diagnostics { get; set; } = Array.Empty<Diagnostic>();

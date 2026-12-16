@@ -17,6 +17,7 @@ using AvaloniaEdit.Highlighting;
 using AvaloniaEdit.Indentation;
 using RemoteControl.Core;
 using RemoteControl.Scripting;
+using RemoteControl.Scripting.Intelligence;
 using RemoteControl.Ui.Common;
 using TextSearch = RemoteControl.Scripting.TextSearch;
 
@@ -43,7 +44,7 @@ public enum ScriptEditorMode
 /// Ctrl+Space, Ctrl+mouse wheel). Texts of 1 MiB or more are shown without highlighting, bracket matching, completion and analysis.
 /// Used on the UI thread; the analysis runs in the background on a copy of the text.
 /// </summary>
-public sealed class ScriptEditorControl : UserControl
+public sealed partial class ScriptEditorControl : UserControl
 {
     private static string s_lastFind = string.Empty;
 
@@ -55,17 +56,19 @@ public sealed class ScriptEditorControl : UserControl
     private readonly MultiCaret _carets;
     private readonly MultiCaretRenderer _caretRenderer;
     private readonly DispatcherTimer _analysisTimer;
-    private readonly DispatcherTimer _symbolsTimer;
     private readonly DispatcherTimer _completionTimer;
     private readonly DispatcherTimer _hoverTimer;
     private readonly DispatcherTimer _signatureTimer;
     private readonly Popup _completionPopup;
     private readonly ListBox _completionList;
     private readonly TextBlock _completionPreview;
+    private readonly TextBlock _completionDocumentation;
+    private readonly Border _completionStrip;
     private readonly Popup _hoverPopup;
-    private readonly TextBlock _hoverText;
+    private readonly HoverRenderer _hover = new();
     private readonly Popup _signaturePopup;
     private readonly TextBlock _signatureText;
+    private readonly Border _signatureBack;
     private readonly Border _findBar;
     private readonly TextBox _findBox;
     private readonly TextBox _replaceBox;
@@ -134,7 +137,7 @@ public sealed class ScriptEditorControl : UserControl
         _minimap = new MinimapView { Name = "Minimap", Editor = _editor, IsVisible = false };
 
         _analysisTimer = Timer(EditorLimits.AnalysisDelayMilliseconds, RunAnalysis, "script analysis");
-        _symbolsTimer = Timer(EditorLimits.AnalysisDelayMilliseconds, RunSymbols, "script symbols");
+        _classesTimer = Timer(ClassesSettleMilliseconds, OnClassesSettled, "classes changed");
         _completionTimer = Timer(EditorLimits.CompletionDelayMilliseconds, () => OpenCompletion(CompletionTrigger.Interactive), "autocomplete");
         _hoverTimer = Timer(EditorLimits.HoverDelayMilliseconds, ShowHoverAtPointer, "hover");
         _signatureTimer = Timer(60, UpdateSignature, "signature help");
@@ -152,18 +155,25 @@ public sealed class ScriptEditorControl : UserControl
         {
             if (e.InitialPressMouseButton == MouseButton.Left) AcceptCompletion();
         }, "completion click"), RoutingStrategies.Tunnel | RoutingStrategies.Bubble, true);
-        _completionPreview = new TextBlock { Name = "CompletionPreview", TextWrapping = TextWrapping.Wrap, MaxLines = 4, Margin = new Thickness(6, 4), FontSize = 11, Opacity = 0.9 };
-        var completionPanel = new DockPanel { Width = 420 };
-        DockPanel.SetDock(_completionPreview, Dock.Bottom);
-        completionPanel.Children.Add(new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = _completionPreview, [!Border.BorderBrushProperty] = new DynamicResourceExtension(ThemeKeys.BorderBrush) });
+        _completionPreview = new TextBlock { Name = "CompletionPreview", TextWrapping = TextWrapping.Wrap, MaxLines = 4, Margin = new Thickness(6, 4, 6, 0), FontSize = 11, Opacity = 0.9 };
+        _completionDocumentation = new TextBlock { Name = "CompletionDocumentation", TextWrapping = TextWrapping.Wrap, MaxLines = 8, Margin = new Thickness(6, 2, 6, 4), FontSize = 11, Opacity = 0.75 };
+        var completionPanel = new DockPanel { Width = 480 };
+        _completionStrip = new Border
+        {
+            Name = "CompletionStrip",
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Child = new StackPanel { Children = { _completionPreview, _completionDocumentation } },
+            [!Border.BorderBrushProperty] = new DynamicResourceExtension(ThemeKeys.BorderBrush),
+        };
+        completionPanel.Children.Add(_completionStrip);
         DockPanel.SetDock(completionPanel.Children[0], Dock.Bottom);
         completionPanel.Children.Add(_completionList);
         _completionPopup = MakePopup("CompletionPopup", completionPanel);
 
-        _hoverText = new TextBlock { Name = "HoverText", TextWrapping = TextWrapping.Wrap, MaxWidth = 460, Margin = new Thickness(8, 6) };
-        _hoverPopup = MakePopup("HoverPopup", _hoverText);
+        _hoverPopup = MakePopup("HoverPopup", _hover.Root);
         _signatureText = new TextBlock { Name = "SignatureText", TextWrapping = TextWrapping.Wrap, MaxWidth = 460, Margin = new Thickness(8, 6) };
-        _signaturePopup = MakePopup("SignaturePopup", _signatureText);
+        _signatureBack = new Border { Child = _signatureText, CornerRadius = new CornerRadius(3) };
+        _signaturePopup = MakePopup("SignaturePopup", _signatureBack);
 
         (_findBar, _findBox, _replaceBox, _replaceLabel, _wholeWord, _caseSensitive, _replaceButton, _replaceAllButton, _findStatus) = BuildFindBar();
         (_goToBar, _lineBox) = BuildGoToBar();
@@ -180,6 +190,8 @@ public sealed class ScriptEditorControl : UserControl
         root.Children.Add(_completionPopup);
         root.Children.Add(_hoverPopup);
         root.Children.Add(_signaturePopup);
+        _usages = new UsagesPopup(MakePopup, OpenUsage);
+        root.Children.Add(_usages.Popup);
         root.Children.Add(body);
         Content = root;
 
@@ -195,6 +207,7 @@ public sealed class ScriptEditorControl : UserControl
         _editor.AddHandler(PointerWheelChangedEvent, UiSafe.Handler<PointerWheelEventArgs>((_, e) => OnPreviewWheel(e), "editor wheel"), RoutingStrategies.Tunnel);
         _editor.TextArea.TextView.PointerMoved += UiSafe.Handler<PointerEventArgs>((_, e) => OnHoverMoved(e), "editor hover");
         _editor.TextArea.TextView.PointerExited += UiSafe.Handler<PointerEventArgs>((_, _) => HideHover(), "editor hover leave");
+        InitLink();
     }
 
     /// <summary>The program's services; changing them applies their options.</summary>
@@ -293,11 +306,13 @@ public sealed class ScriptEditorControl : UserControl
 
     internal bool IsHoverOpen => _hoverPopup.IsOpen;
 
-    internal string HoverText => InlinesText(_hoverText);
+    internal string HoverText => _hover.PlainText;
+
+    internal HoverRenderer Hover => _hover;
 
     internal bool IsSignatureOpen => _signaturePopup.IsOpen;
 
-    internal string SignatureText => InlinesText(_signatureText);
+    internal string SignatureText => HoverRenderer.TextOf(_signatureText);
 
     internal IHighlightingDefinition? HighlightingDefinition => _editor.SyntaxHighlighting;
 
@@ -344,6 +359,7 @@ public sealed class ScriptEditorControl : UserControl
             _diagnostics = Array.Empty<Diagnostic>();
             _diagnosticsRenderer.Diagnostics = _diagnostics;
             _symbols = LocalSymbols.Empty;
+            ForgetAnalysis();
             _editor.Document.Text = value;
             _editor.Document.UndoStack.ClearAll();
             _editor.TextArea.ClearSelection();
@@ -548,6 +564,7 @@ public sealed class ScriptEditorControl : UserControl
         }
         CompletionResult result = _completion!;
         HideCompletion();
+        RecordUse(row.Item);
         _editor.Document.Replace(result.ReplaceStart, result.ReplaceLength, row.Item.InsertText);
         _editor.CaretOffset = Math.Clamp(result.ReplaceStart + row.Item.InsertText.Length, 0, _editor.Document.TextLength);
         _editor.TextArea.Focus();
@@ -561,19 +578,14 @@ public sealed class ScriptEditorControl : UserControl
     {
         if (_mode != ScriptEditorMode.Script || _largeContent) return false;
         bool lsp = _services?.Options.Current.Lsp ?? true;
-        HoverContent? content = HoverInfo.At(Text, offset, _diagnostics, lsp ? ApiDefinitionCatalog.Current : null, lsp ? _symbols.Functions : null);
+        IntelligenceContext? context = UseHover ? ContextNow() : null;
+        HoverContent? content = HoverInfo.At(Text, offset, _diagnostics, lsp ? ApiDefinitionCatalog.Current : null, lsp ? _symbols.Functions : null, context);
         if (content is null || content.Blocks.Count == 0)
         {
             HideHover();
             return false;
         }
-        _hoverText.Inlines = new InlineCollection();
-        for (int index = 0; index < content.Blocks.Count; index++)
-        {
-            HoverBlock block = content.Blocks[index];
-            if (index > 0) _hoverText.Inlines.Add(new LineBreak());
-            _hoverText.Inlines.Add(new Run(block.Text) { FontWeight = block.Bold ? FontWeight.Bold : FontWeight.Normal });
-        }
+        _hover.Render(content, HoverStyleNow());
         Place(_hoverPopup, content.WordStart, above: true);
         _hoverPopup.IsOpen = true;
         return true;
@@ -588,28 +600,17 @@ public sealed class ScriptEditorControl : UserControl
             _signaturePopup.IsOpen = false;
             return;
         }
-        SignatureHelpResult? help = SignatureHelp.At(Text, _editor.CaretOffset, ApiDefinitionCatalog.Current, _symbols.Functions);
+        IntelligenceContext? context = UseSignature ? ContextNow() : null;
+        SignatureHelpResult? help = SignatureHelp.At(Text, _editor.CaretOffset, ApiDefinitionCatalog.Current, _symbols.Functions, context);
         if (help is null || help.Parts.Count == 0)
         {
             _signaturePopup.IsOpen = false;
             return;
         }
-        var inlines = new InlineCollection();
-        foreach (SignaturePart part in help.Parts)
-        {
-            string[] pieces = part.Text.Split('\n');
-            for (int index = 0; index < pieces.Length; index++)
-            {
-                if (index > 0) inlines.Add(new LineBreak());
-                if (pieces[index].Length == 0) continue;
-                var run = new Run(pieces[index]);
-                if (part.Bold) run.FontWeight = FontWeight.Bold;
-                if (part.Italic) run.FontStyle = FontStyle.Italic;
-                if (part.Underline) run.TextDecorations = TextDecorations.Underline;
-                inlines.Add(run);
-            }
-        }
-        _signatureText.Inlines = inlines;
+        HoverStyle style = HoverStyleNow();
+        _signatureText.Inlines = HoverRenderer.SignatureInlines(help.Parts, style);
+        _signatureText.Foreground = style.Foreground;
+        _signatureBack.Background = style.Background;
         Place(_signaturePopup, _editor.CaretOffset, above: true);
         _signaturePopup.IsOpen = true;
     }
@@ -625,19 +626,16 @@ public sealed class ScriptEditorControl : UserControl
         return RunAnalysisAsync();
     }
 
-    /// <summary>Extracts the local functions and identifiers now.</summary>
+    /// <summary>Extracts the local functions and identifiers now (with the rest of the analysis, which also does it).</summary>
     /// <returns>Completes when done.</returns>
-    internal Task UpdateSymbolsNowAsync()
-    {
-        _symbolsTimer.Stop();
-        return RunSymbolsAsync();
-    }
+    internal Task UpdateSymbolsNowAsync() => AnalyzeNowAsync();
 
     /// <inheritdoc />
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
         Attach();
+        WatchLinkWindow();
     }
 
     /// <inheritdoc />
@@ -645,9 +643,11 @@ public sealed class ScriptEditorControl : UserControl
     {
         base.OnDetachedFromVisualTree(e);
         Detach();
+        UnwatchLinkWindow();
         HidePopups();
         _analysisTimer.Stop();
-        _symbolsTimer.Stop();
+        _classesTimer.Stop();
+        CancelAnalysis();
         _completionTimer.Stop();
         _hoverTimer.Stop();
         _signatureTimer.Stop();
@@ -661,8 +661,9 @@ public sealed class ScriptEditorControl : UserControl
 
     private void Attach()
     {
-        if (_attached || _services is null) return;
+        if (_attached || _services is null || _shutDown) return;
         _attached = true;
+        SubscribeClasses();
         _services.Options.Changed += OnOptionsChanged;
         _services.Theme.Changed += OnThemeChanged;
         ApiDefinitionCatalog.Loaded += OnApiLoaded;
@@ -672,6 +673,7 @@ public sealed class ScriptEditorControl : UserControl
 
     private void Detach()
     {
+        UnsubscribeClasses();
         if (!_attached || _services is null) return;
         _attached = false;
         _services.Options.Changed -= OnOptionsChanged;
@@ -695,6 +697,7 @@ public sealed class ScriptEditorControl : UserControl
     /// <summary>Applies the options and the syntax theme to the editor (C++ <c>applyEditorOptions</c>).</summary>
     internal void ApplyOptions()
     {
+        HideLink();
         RcOptions options = _services?.Options.Current ?? RcOptions.Defaults;
         string specs = _services?.Paths.AssetDirectory("language-specs", SyntaxThemeLoader.SchemeFileName(SyntaxThemeLoader.SchemeIdForTheme(EditorTheme.ThemeNameFor(options)))) ?? string.Empty;
         SyntaxTheme theme = _services is null ? SyntaxThemeLoader.Classic : EditorTheme.For(options, specs);
@@ -709,6 +712,7 @@ public sealed class ScriptEditorControl : UserControl
         _editor.TextArea.CaretBrush = EditorTheme.Brush(theme.Caret ?? theme.Foreground, Colors.Black);
         _editor.TextArea.TextView.CurrentLineBackground = EditorTheme.Brush(theme.CurrentLineBackground, Color.FromArgb(24, 128, 128, 128));
         _editor.TextArea.TextView.CurrentLineBorder = null;
+        _hintGenerator.ApplyTheme(theme);
         _bracketRenderer.Brush = EditorTheme.Brush(theme.BracketMatchBackground, Color.FromArgb(80, 128, 160, 255));
         _caretRenderer.CaretPen = new Pen(_editor.TextArea.CaretBrush, 1.5);
         _caretRenderer.SelectionBrush = _editor.TextArea.SelectionBrush;
@@ -726,10 +730,15 @@ public sealed class ScriptEditorControl : UserControl
         BracketsEnabled = options.ShowBrackets && !_largeContent;
         if (!BracketsEnabled && _bracketRenderer.Clear()) _editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Selection);
         if (!CompletionEnabled) HidePopups();
-        if (DiagnosticsEnabled) ScheduleAnalysis(EditorLimits.AnalysisDelayMilliseconds);
-        else ClearDiagnostics();
-        if (CompletionEnabled) _symbolsTimer.Start();
+        if (!UseUsages) _usages.Hide();
+        ApplyParameterHintsOption();
+        if (UseClasses) SubscribeClasses();
+        else UnsubscribeClasses();
+        if (!DiagnosticsEnabled) ClearDiagnostics();
+        if (DiagnosticsEnabled || CompletionEnabled) ScheduleAnalysis(EditorLimits.AnalysisDelayMilliseconds);
         _minimap.Refresh();
+        if (_hoverPopup.IsOpen) _hover.Restyle(HoverStyleNow());
+        if (_signaturePopup.IsOpen) UpdateSignature();
     }
 
     // ---- changes ---------------------------------------------------------------------------------------------------------
@@ -738,6 +747,7 @@ public sealed class ScriptEditorControl : UserControl
     {
         _version++;
         _minimap.Refresh();
+        HideLink();
         if (_settingContent) return;
         if (!_largeContent && e.InsertionLength >= EditorLimits.LargeContentBytes / 2 && EditorLimits.IsLargeContent(_editor.Document.Text))
         {
@@ -747,13 +757,11 @@ public sealed class ScriptEditorControl : UserControl
         _pendingBulkBytes += e.InsertionLength;
         if (e.InsertionLength > 0) _pendingBulkLines += CountLines(e.InsertedText.Text);
         bool bulk = _pendingBulkBytes >= EditorLimits.BulkInsertBytes || _pendingBulkLines >= EditorLimits.BulkInsertLines;
-        if (DiagnosticsEnabled) ScheduleAnalysis(bulk ? EditorLimits.BulkInsertResumeMilliseconds : EditorLimits.AnalysisDelayMilliseconds);
-        if (CompletionEnabled)
-        {
-            _symbolsTimer.Stop();
-            _symbolsTimer.Start();
-            if (_completionArmed) RestartSignature();
-        }
+        // An analysis still running is for an older text: it is told to stop (its result would be dropped anyway).
+        CancelAnalysis();
+        if (_usages.IsOpen) _usages.Hide();
+        if (DiagnosticsEnabled || CompletionEnabled) ScheduleAnalysis(bulk ? EditorLimits.BulkInsertResumeMilliseconds : EditorLimits.AnalysisDelayMilliseconds);
+        if (CompletionEnabled && _completionArmed) RestartSignature();
         if (_carets.Count > 0) _editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Caret);
         TextChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -800,28 +808,6 @@ public sealed class ScriptEditorControl : UserControl
 
     private void RunAnalysis() => UiSafe.Fire(RunAnalysisAsync, "script analysis");
 
-    private async Task RunAnalysisAsync()
-    {
-        _pendingBulkBytes = 0;
-        _pendingBulkLines = 0;
-        if (!DiagnosticsEnabled)
-        {
-            ClearDiagnostics();
-            return;
-        }
-        string snapshot = Text;
-        long version = _version;
-        bool lsp = _services?.Options.Current.Lsp ?? false;
-        DiagnosticsOptions options = DiagnosticsOptions.ForDefinitions(ApiDefinitionCatalog.IsLoaded ? ApiDefinitionCatalog.Current : null, lsp);
-        Func<string, DiagnosticsOptions, IReadOnlyList<Diagnostic>> analyze = Analyzer;
-        IReadOnlyList<Diagnostic> result = await Task.Run(() => analyze(snapshot, options)).ConfigureAwait(true);
-        if (version != _version || !DiagnosticsEnabled) return;
-        _diagnostics = result;
-        _diagnosticsRenderer.Diagnostics = result;
-        _editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Selection);
-        DiagnosticsChanged?.Invoke(this, EventArgs.Empty);
-    }
-
     private void ClearDiagnostics()
     {
         _analysisTimer.Stop();
@@ -833,27 +819,22 @@ public sealed class ScriptEditorControl : UserControl
         DiagnosticsChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void RunSymbols() => UiSafe.Fire(RunSymbolsAsync, "script symbols");
-
-    private async Task RunSymbolsAsync()
-    {
-        if (!CompletionEnabled) return;
-        string snapshot = Text;
-        long version = _version;
-        LocalSymbols symbols = await Task.Run(() => LocalSymbols.Extract(snapshot)).ConfigureAwait(true);
-        if (version == _version) _symbols = symbols;
-    }
-
     // ---- completion ------------------------------------------------------------------------------------------------------
 
     private void OpenCompletion(CompletionTrigger trigger)
     {
         _completionTimer.Stop();
+        bool dot = _dotPending;
+        _dotPending = false;
         if (!CompletionEnabled || IsReadOnly) return;
-        Propose(trigger);
+        if (dot) ProposeAfterDot();
+        // Ctrl+Space (the only way a UserRequested trigger reaches here) is an explicit request: it may build a larger model now.
+        else Propose(trigger, explicitRequest: trigger == CompletionTrigger.UserRequested);
     }
 
-    private void Propose(CompletionTrigger trigger)
+    // explicitRequest: the user asked (Ctrl+Space): the model of a text up to ExplicitModelCharacters may be built now on the UI
+    // thread; otherwise (typing, a change of the classes) only up to TypingModelCharacters.
+    private void Propose(CompletionTrigger trigger, bool explicitRequest = false)
     {
         string text = Text;
         var engine = new CompletionEngine(ApiDefinitionCatalog.Current, _symbols.Functions.Count > 0 || _symbols.Identifiers.Count > 0 ? _symbols : null);
@@ -866,16 +847,27 @@ public sealed class ScriptEditorControl : UserControl
         {
             UiSafe.Log.Warn("The players for autocomplete could not be read.", exception);
         }
-        CompletionResult result = engine.Propose(text, _editor.CaretOffset, players, trigger);
+        IntelligenceContext? context = UseContext ? ContextNow(explicitRequest) : null;
+        CompletionResult result = engine.Propose(text, _editor.CaretOffset, players, trigger, context);
+        // Without a model of this text yet (a long script being analysed) the old proposals stand in; the model asks again.
+        _completionWithoutModel = UseContext && context is null;
+        ShowCompletion(result, trigger);
+    }
+
+    private void ShowCompletion(CompletionResult result, CompletionTrigger trigger)
+    {
         _completion = result;
         _completionVersion = _version;
+        _completionTrigger = trigger;
+        bool details = UseDetails;
         CompletionRows.Clear();
-        foreach (CompletionItem item in result.Items.Take(CompletionEngine.MaximumProposals)) CompletionRows.Add(new CompletionRow(item));
+        foreach (CompletionItem item in result.Items.Take(ScriptIntelligence.MaximumProposals)) CompletionRows.Add(new CompletionRow(item, details));
         if (CompletionRows.Count == 0)
         {
             HideCompletion();
             return;
         }
+        _completionStrip.IsVisible = details;
         _completionList.SelectedIndex = 0;
         UpdatePreview();
         Place(_completionPopup, _editor.CaretOffset, above: false);
@@ -893,6 +885,8 @@ public sealed class ScriptEditorControl : UserControl
     private void UpdatePreview()
     {
         _completionPreview.Text = _completionList.SelectedItem is CompletionRow row ? row.Preview : string.Empty;
+        _completionDocumentation.Text = _completionList.SelectedItem is CompletionRow selected ? selected.Documentation : string.Empty;
+        _completionDocumentation.IsVisible = _completionDocumentation.Text.Length > 0;
         if (_completionList.SelectedItem is { } item) _completionList.ScrollIntoView(item);
     }
 
@@ -911,11 +905,16 @@ public sealed class ScriptEditorControl : UserControl
         scope.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(nameof(CompletionRow.Scope)));
         var label = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0) };
         label.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(nameof(CompletionRow.Label)));
+        var type = new TextBlock { MaxWidth = 110, TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.6, FontSize = 11, FontStyle = FontStyle.Italic, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0) };
+        type.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(nameof(CompletionRow.Type)));
+        type.Bind(IsVisibleProperty, new Avalonia.Data.Binding(nameof(CompletionRow.ShowsType)));
         var panel = new DockPanel();
         DockPanel.SetDock(badge, Dock.Left);
         DockPanel.SetDock(scope, Dock.Right);
+        DockPanel.SetDock(type, Dock.Right);
         panel.Children.Add(badge);
         panel.Children.Add(scope);
+        panel.Children.Add(type);
         panel.Children.Add(label);
         return panel;
     }
@@ -928,6 +927,18 @@ public sealed class ScriptEditorControl : UserControl
         bool alt = (e.KeyModifiers & KeyModifiers.Alt) != 0;
         bool shift = (e.KeyModifiers & KeyModifiers.Shift) != 0;
         if (!IsHoverNeutral(e.Key)) HideHover();
+        if (_usages.IsOpen && IsTextFocused() && _usages.HandleKey(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.F12 && !control && !alt && IsTextFocused() && (shift ? UseUsages : UseDefinition))
+        {
+            if (shift) ShowUsages();
+            else GoToDefinition(_editor.CaretOffset);
+            e.Handled = true;
+            return;
+        }
         if (_completionPopup.IsOpen)
         {
             switch (e.Key)
@@ -1017,8 +1028,22 @@ public sealed class ScriptEditorControl : UserControl
         bool identifier = text.All(c => char.IsLetterOrDigit(c) || c == '_' || c == '$');
         if (_completionPopup.IsOpen)
         {
-            if (identifier) Propose(CompletionTrigger.Interactive);
-            else HideCompletion();
+            if (identifier)
+            {
+                Propose(CompletionTrigger.Interactive);
+                return;
+            }
+            // Any other character ends the list; what it starts (members after "." or "::", the signature after "(" or ",")
+            // follows as when no list was open.
+            HideCompletion();
+        }
+        // A dot (or the second colon of "::") opens the members of what is before it, when the completion by context knows them.
+        _dotPending = printable && IsMemberTrigger(text) && UseContext;
+        if (_dotPending)
+        {
+            _completionTimer.Stop();
+            _completionTimer.Start();
+            RestartSignature();
             return;
         }
         if (identifier && printable)
@@ -1029,11 +1054,32 @@ public sealed class ScriptEditorControl : UserControl
         RestartSignature();
     }
 
+    // Whether the text just typed ends with a dot, or with the second colon of "::".
+    private bool IsMemberTrigger(string typed)
+    {
+        if (typed.EndsWith('.')) return true;
+        if (!typed.EndsWith(':')) return false;
+        int caret = _editor.CaretOffset;
+        TextDocument document = _editor.Document;
+        return caret >= 2 && caret <= document.TextLength && document.GetCharAt(caret - 1) == ':' && document.GetCharAt(caret - 2) == ':';
+    }
+
     private void OnPreviewPointerPressed(PointerPressedEventArgs e)
     {
         HideHover();
         PointerPoint point = e.GetCurrentPoint(_editor.TextArea.TextView);
         if (!point.Properties.IsLeftButtonPressed) return;
+        if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt)) == KeyModifiers.Control && UseDefinition && OffsetAt(point.Position) is { } target)
+        {
+            // Ctrl+click: go to the definition of what is clicked (the caret goes there first, as a click puts it).
+            _carets.Clear();
+            if (_completionPopup.IsOpen) HideCompletion();
+            SetCaret(target);
+            _editor.TextArea.Focus();
+            GoToDefinition(target);
+            e.Handled = true;
+            return;
+        }
         if ((e.KeyModifiers & KeyModifiers.Alt) == 0)
         {
             _carets.Clear();
@@ -1114,6 +1160,7 @@ public sealed class ScriptEditorControl : UserControl
         HideCompletion();
         HideHover();
         _signaturePopup.IsOpen = false;
+        _usages.Hide();
     }
 
     private void Place(Popup popup, int offset, bool above)
@@ -1140,6 +1187,10 @@ public sealed class ScriptEditorControl : UserControl
         popup.PlacementGravity = above ? PopupGravity.TopRight : PopupGravity.BottomRight;
     }
 
+    // The hover's colours: the editor's theme, highlighting and font as they are now.
+    private HoverStyle HoverStyleNow() => HoverStyle.From(_theme ?? SyntaxThemeLoader.Classic,
+        _mode == ScriptEditorMode.Script ? _editor.SyntaxHighlighting : null, _editor.FontFamily, _editor.FontSize);
+
     private static Popup MakePopup(string name, Control content) => new()
     {
         Name = name,
@@ -1155,18 +1206,6 @@ public sealed class ScriptEditorControl : UserControl
             [!TextElement.ForegroundProperty] = new DynamicResourceExtension(ThemeKeys.TextBrush),
         },
     };
-
-    private static string InlinesText(TextBlock block)
-    {
-        if (block.Inlines is null || block.Inlines.Count == 0) return block.Text ?? string.Empty;
-        var builder = new System.Text.StringBuilder();
-        foreach (Inline inline in block.Inlines)
-        {
-            if (inline is Run run) builder.Append(run.Text);
-            else if (inline is LineBreak) builder.Append('\n');
-        }
-        return builder.ToString();
-    }
 
     // ---- find and go to line bars ------------------------------------------------------------------------------------------
 

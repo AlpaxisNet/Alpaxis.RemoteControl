@@ -205,6 +205,9 @@ public sealed class FakeRcSession : IRcSession
     /// <inheritdoc />
     public IReadOnlyList<SimpleServerEntry> GameServers => GameServerList;
 
+    /// <inheritdoc />
+    public RcMyRights? MyRights { get; set; }
+
     /// <summary>The windows' file-browser view, with its settable state and raise methods.</summary>
     public FakeFileBrowser FakeFileBrowser { get; }
 
@@ -341,6 +344,9 @@ public sealed class FakeRcSession : IRcSession
 
     /// <inheritdoc />
     public event EventHandler<ValueEventArgs<long>>? MaxUploadFileSizeReceived;
+
+    /// <inheritdoc />
+    public event EventHandler<MyRightsEventArgs>? MyRightsReceived;
 
     /// <inheritdoc />
     public event EventHandler<TextEventArgs>? FileBrowserMessageReceived;
@@ -610,6 +616,20 @@ public sealed class FakeRcSession : IRcSession
         Fire(MaxUploadFileSizeReceived, new ValueEventArgs<long>(size));
     }
 
+    /// <summary>Sets <see cref="MyRights"/> and raises <see cref="MyRightsReceived"/>, as the session does for the server's answer (or push).</summary>
+    /// <param name="rights">The rights.</param>
+    public void RaiseMyRights(RcMyRights rights)
+    {
+        if (_closed) return;
+        MyRights = rights ?? throw new ArgumentNullException(nameof(rights));
+        Fire(MyRightsReceived, new MyRightsEventArgs(rights));
+    }
+
+    /// <summary>Parses the lines of a <c>myrights</c> answer (<c>"NPC-Control=0"</c>, <c>"rw world/*"</c>) and raises them as <see cref="RaiseMyRights(RcMyRights)"/>.</summary>
+    /// <param name="lines">The lines after <c>GraalEngine,myrights,""</c>.</param>
+    public void RaiseMyRights(params string[] lines) =>
+        RaiseMyRights(RcMyRights.Parse(lines, out string? problem) ?? throw new ArgumentException("The lines are not an answer: " + problem, nameof(lines)));
+
     /// <summary>Raises <see cref="MissingFilesReceived"/> with a list, as the session does after the last part.</summary>
     /// <param name="files">The files.</param>
     public void RaiseMissingFiles(IEnumerable<MissingFile> files) => Fire(MissingFilesReceived, new MissingFilesEventArgs(files.ToArray()));
@@ -855,6 +875,9 @@ public sealed class FakeRcSession : IRcSession
 
     /// <inheritdoc />
     public Task<bool> RequestMissingFilesAsync() => Send(nameof(RequestMissingFilesAsync));
+
+    /// <inheritdoc />
+    public Task<bool> RequestMyRightsAsync() => Send(nameof(RequestMyRightsAsync));
 
     /// <inheritdoc />
     public Task<bool> RequestBanHistoryAsync(string account) => Send(nameof(RequestBanHistoryAsync), account);

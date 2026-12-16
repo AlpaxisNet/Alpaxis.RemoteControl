@@ -1,3 +1,5 @@
+using RemoteControl.Scripting.Intelligence;
+
 namespace RemoteControl.Scripting;
 
 /// <summary>How serious a script diagnostic is. The order matters: a higher value is more serious.</summary>
@@ -41,8 +43,10 @@ public sealed record ApiFunctionSignature(string Name, int MinimumParameters, in
     /// <summary>
     /// Derives the accepted argument count from a parameter list as the API documentation writes it (the C++ <c>gs2ApiFunction</c>).
     /// A parameter is optional when it is inside an optional group (<c>[</c> starts one, <c>]</c> ends it, a parameter ending in
-    /// <c>[</c> opens a group for the following ones), or contains <c>...</c>, <c>variadic</c>, <c>?</c>, <c>=</c> or <c>optional</c>.
-    /// <c>...</c> and <c>variadic</c> also remove the upper limit. Parameters without a letter, digit or underscore are ignored.
+    /// <c>[</c> opens a group for the following ones), or is variadic, or contains <c>?</c>, <c>=</c> or <c>optional</c>. A parameter
+    /// is variadic when it holds two or more dots in a row (<c>..</c>, <c>...</c>, <c>params...</c>), the ellipsis <c>…</c> or the
+    /// word <c>variadic</c>; a variadic parameter removes the upper limit. Parameters without a letter, digit or underscore (such as
+    /// a bare <c>..</c>) are not counted.
     /// </summary>
     /// <param name="name">The function name.</param>
     /// <param name="parameters">The parameter texts; null entries are ignored.</param>
@@ -56,7 +60,8 @@ public sealed record ApiFunctionSignature(string Name, int MinimumParameters, in
         {
             string parameter = (raw ?? string.Empty).Trim(' ', '\t');
             string lowered = parameter.ToLowerInvariant();
-            bool variadic = parameter.Contains("...", StringComparison.Ordinal) || lowered.Contains("variadic", StringComparison.Ordinal);
+            bool variadic = parameter.Contains("..", StringComparison.Ordinal) || parameter.Contains('\u2026')
+                || lowered.Contains("variadic", StringComparison.Ordinal);
             bool startsOptionalGroup = parameter.Length > 0 && parameter[0] == '[';
             bool endsRequiredBeforeOptionalGroup = parameter.Length > 0 && parameter[^1] == '[';
             bool endsOptionalGroup = parameter.Length > 0 && parameter[^1] == ']' && !parameter.Contains("[]", StringComparison.Ordinal);
@@ -94,6 +99,13 @@ public sealed record DiagnosticsOptions
     /// a large buffer gets no diagnostics at all.
     /// </summary>
     public bool AnalyzeLargeContent { get; init; }
+
+    /// <summary>
+    /// What the script is checked against for its references to the server's classes (<see cref="ReferenceChecks"/>): imports,
+    /// joins, <c>Class::function(</c> and <c>new Class(</c>. Null, the default, checks nothing and changes nothing. The context's
+    /// model is rebuilt from the analysed text when it was built from another one.
+    /// </summary>
+    public IntelligenceContext? References { get; init; }
 
     /// <summary>
     /// Builds the options the editor uses (C++ <c>runEditorDiagnostics</c>): with completion on, every loaded definition becomes a

@@ -1,3 +1,7 @@
+using RemoteControl.Scripting.Intelligence;
+using RemoteControl.Scripting.Semantics;
+using RemoteControl.Scripting.Server;
+
 namespace RemoteControl.Scripting;
 
 /// <summary>
@@ -34,6 +38,14 @@ public static class Gs2Diagnostics
         "getstringvalue", "setstring", "deletestring", "strequals", "starts", "ends", "contains", "positions", "substring", "trim", "lowercase", "uppercase",
     };
 
+    // The arity of every function of the server's tables (lower-case name), computed once: the tables never change.
+    private static readonly Lazy<(string Name, int Minimum, int Maximum)[]> TableArities = new(() =>
+        ServerCatalog.Globals.Concat(ServerCatalog.Receivers.SelectMany(ServerCatalog.MembersOf))
+            .Where(member => member.Kind == ServerMemberKind.Function)
+            .Select(member => ApiFunctionSignature.FromParameters(member.Name, member.Parameters))
+            .Select(signature => (signature.Name.ToLowerInvariant(), signature.MinimumParameters, signature.MaximumParameters))
+            .ToArray());
+
     private static readonly HashSet<string> KnownEvents = new(Events.Select(name => name.ToLowerInvariant()), StringComparer.Ordinal);
 
     /// <summary>Analyses a script.</summary>
@@ -54,7 +66,22 @@ public static class Gs2Diagnostics
         {
             // Defensive only: the analysis is written not to throw. A failure keeps what was found so far.
         }
+        if (options.References is { } references) sink.Items.AddRange(ReferenceWarnings(source, references));
         return Sorted(sink.Items);
+    }
+
+    /// <summary>The reference checks of the text; nothing when they fail, whatever the failure.</summary>
+    private static IReadOnlyList<Diagnostic> ReferenceWarnings(string source, IntelligenceContext references)
+    {
+        try
+        {
+            IntelligenceContext context = references.Model?.Text == source ? references : references with { Model = ScriptModel.Build(source) };
+            return ReferenceChecks.Check(context);
+        }
+        catch (Exception)
+        {
+            return Array.Empty<Diagnostic>();
+        }
     }
 
     private static Diagnostic[] Sorted(List<Diagnostic> diagnostics) =>
@@ -69,7 +96,8 @@ public static class Gs2Diagnostics
             if (function?.Name != null) commands.Add(function.Name.ToLowerInvariant());
         }
         if (new Gs2SyntaxChecker(source, commands, sink).Run()) return;
-        new Heuristics(source, apiFunctions, options.ReportUnknownFunctions, sink).Run();
+        // With the reference checks on, they say whether a joined class exists: the old note that "it depends on the server" goes.
+        new Heuristics(source, apiFunctions, options.ReportUnknownFunctions, options.References is null, sink).Run();
     }
 
     /// <summary>Comments become spaces, string bodies become spaces and their quotes '_'; line breaks are kept (C++ <c>maskNonCode</c>).</summary>
@@ -120,17 +148,20 @@ public static class Gs2Diagnostics
         private readonly string masked;
         private readonly IReadOnlyList<ApiFunctionSignature> apiFunctions;
         private readonly bool reportUnknownFunctions;
+        private readonly bool joinNotes;
         private readonly DiagnosticSink sink;
         private readonly List<Identifier> identifiers;
         private int[]? nextClose;
         private int[]? nextSingleAssignment;
+        private List<(int Start, int End)>? withBodies;
 
-        public Heuristics(string source, IReadOnlyList<ApiFunctionSignature> apiFunctions, bool reportUnknownFunctions, DiagnosticSink sink)
+        public Heuristics(string source, IReadOnlyList<ApiFunctionSignature> apiFunctions, bool reportUnknownFunctions, bool joinNotes, DiagnosticSink sink)
         {
             this.source = source;
             masked = MaskNonCode(source);
             this.apiFunctions = apiFunctions;
             this.reportUnknownFunctions = reportUnknownFunctions;
+            this.joinNotes = joinNotes;
             this.sink = sink;
             identifiers = CollectIdentifiers(masked);
         }
@@ -272,22 +303,17 @@ public static class Gs2Diagnostics
                 }
             }
 
-            var signatures = new Dictionary<string, (int Minimum, int Maximum)>(StringComparer.Ordinal);
-            foreach ((string name, int minimum, int maximum) in BuiltInSignatures) signatures[name] = (minimum, maximum);
-            foreach (ApiFunctionSignature function in apiFunctions)
-            {
-                if (function?.Name == null) continue;
-                string name = function.Name.ToLowerInvariant();
-                signatures[name] = (function.MinimumParameters, function.MaximumParameters);
-                variables.Add(name);
-            }
+            Dictionary<string, (int Minimum, int Maximum)> signatures = Signatures(variables);
 
             foreach (Call call in CollectCalls())
             {
                 string name = call.Name.ToLowerInvariant();
-                if (name == "join") AddJoinInfo(call);
+                if (name == "join" && joinNotes) AddJoinInfo(call);
                 bool hasSignature = signatures.TryGetValue(name, out (int Minimum, int Maximum) signature);
+
+                // Inside "with (object) { }" a bare call may be a function of the object: the arity of a global says nothing of it.
                 if (!call.Constructor && reportUnknownFunctions && !KnownEvents.Contains(name) && hasSignature && signature.Minimum >= 0
+                    && !InWithBody(call.Start)
                     && (call.Arguments < signature.Minimum || (signature.Maximum >= 0 && call.Arguments > signature.Maximum)))
                 {
                     string expected = signature.Maximum < 0 ? signature.Minimum + "+"
@@ -305,7 +331,9 @@ public static class Gs2Diagnostics
                 int start = identifier.Start;
                 if (start > 0 && (masked[start - 1] == '.' || masked[start - 1] == '#')) continue;
                 string spelling = TextOf(identifier);
-                if (!variables.Contains(spelling.ToLowerInvariant()) && !IsDeclarationPrefix(start))
+
+                // Inside "with (object) { }" a bare name that is assigned is a member of the object, never an implicit local.
+                if (!variables.Contains(spelling.ToLowerInvariant()) && !IsDeclarationPrefix(start) && !InWithBody(start))
                 {
                     sink.Add(DiagnosticSeverity.Info, start, identifier.End, "Likely implicit variable '" + spelling + "'; declare it if local");
                 }
@@ -318,6 +346,102 @@ public static class Gs2Diagnostics
                 SkipWhitespace(ref open);
                 if (open < masked.Length && masked[open] == '(') sink.Add(DiagnosticSeverity.Warning, position, open + 1, "Deprecated GS1 hash-string syntax");
             }
+        }
+
+        /// <summary>
+        /// The accepted argument counts by function name (lower case). Every definition of one name widens the range: the built-in
+        /// table and each API definition of the name (the smallest minimum, the largest maximum, no limit when one has none). A
+        /// member of a type of the API (<c>GuiContextMenuCtrl.addrow</c>) or of the server's tables with a checked name widens it
+        /// too, so a count that fits any overload is never reported; such a member alone never makes a name checked. The API names
+        /// become known variables.
+        /// </summary>
+        private Dictionary<string, (int Minimum, int Maximum)> Signatures(HashSet<string> variables)
+        {
+            var signatures = new Dictionary<string, (int Minimum, int Maximum)>(StringComparer.Ordinal);
+            void Widen(string name, int minimum, int maximum, bool add)
+            {
+                if (signatures.TryGetValue(name, out (int Minimum, int Maximum) known))
+                {
+                    signatures[name] = (Math.Min(known.Minimum, minimum), known.Maximum < 0 || maximum < 0 ? -1 : Math.Max(known.Maximum, maximum));
+                }
+                else if (add)
+                {
+                    signatures[name] = (minimum, maximum);
+                }
+            }
+
+            foreach ((string name, int minimum, int maximum) in BuiltInSignatures) Widen(name, minimum, maximum, add: true);
+            foreach (ApiFunctionSignature function in apiFunctions)
+            {
+                if (function?.Name == null) continue;
+                string name = function.Name.ToLowerInvariant();
+                variables.Add(name);
+                if (!name.Contains('.')) Widen(name, function.MinimumParameters, function.MaximumParameters, add: true);
+            }
+
+            foreach (ApiFunctionSignature function in apiFunctions)
+            {
+                if (function?.Name is not { } qualified || qualified.LastIndexOf('.') is var dot && (dot < 0 || dot == qualified.Length - 1)) continue;
+                Widen(qualified[(dot + 1)..].ToLowerInvariant(), function.MinimumParameters, function.MaximumParameters, add: false);
+            }
+
+            foreach ((string name, int minimum, int maximum) in TableArities.Value) Widen(name, minimum, maximum, add: false);
+
+            return signatures;
+        }
+
+        /// <summary>Whether a position is inside the body of a <c>with (...) { }</c> (at any depth; a body not closed reaches the end).</summary>
+        private bool InWithBody(int position)
+        {
+            withBodies ??= WithBodies();
+            int low = 0, high = withBodies.Count;
+            while (low < high)
+            {
+                int middle = low + (high - low) / 2;
+                if (withBodies[middle].End <= position) low = middle + 1; else high = middle;
+            }
+            return low < withBodies.Count && withBodies[low].Start < position;
+        }
+
+        /// <summary>The bodies of the <c>with</c> statements of the masked text, merged into ranges that do not overlap, in order.</summary>
+        private List<(int Start, int End)> WithBodies()
+        {
+            var parenClose = new Dictionary<int, int>();
+            var braceClose = new Dictionary<int, int>();
+            var parens = new Stack<int>();
+            var braces = new Stack<int>();
+            for (int index = 0; index < masked.Length; ++index)
+            {
+                switch (masked[index])
+                {
+                    case '(': parens.Push(index); break;
+                    case ')' when parens.Count > 0: parenClose[parens.Pop()] = index; break;
+                    case '{': braces.Push(index); break;
+                    case '}' when braces.Count > 0: braceClose[braces.Pop()] = index; break;
+                }
+            }
+
+            var bodies = new List<(int Start, int End)>();
+            foreach (Identifier identifier in identifiers)
+            {
+                if (!IdentifierIs(identifier, "with")) continue;
+                int open = identifier.End;
+                SkipWhitespace(ref open);
+                if (open >= masked.Length || masked[open] != '(' || !parenClose.TryGetValue(open, out int close)) continue;
+                int brace = close + 1;
+                SkipWhitespace(ref brace);
+                if (brace >= masked.Length || masked[brace] != '{') continue;
+                bodies.Add((brace, braceClose.TryGetValue(brace, out int end) ? end : masked.Length));
+            }
+
+            bodies.Sort((left, right) => left.Start.CompareTo(right.Start));
+            var merged = new List<(int Start, int End)>();
+            foreach ((int start, int end) in bodies)
+            {
+                if (merged.Count > 0 && start <= merged[^1].End) merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, end));
+                else merged.Add((start, end));
+            }
+            return merged;
         }
 
         /// <summary>

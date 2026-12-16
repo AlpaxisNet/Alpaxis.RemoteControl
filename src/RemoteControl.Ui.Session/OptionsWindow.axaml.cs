@@ -23,6 +23,13 @@ internal sealed partial class OptionsWindow : RcWindow
     /// <summary>The choices of the away timeout (minutes), as the C++ combo offered them.</summary>
     internal static readonly int[] AwayTimeouts = [5, 15, 30, 60];
 
+    /// <summary>The switches of the script intelligence, which follow the master switch <c>lsp</c>.</summary>
+    private static readonly string[] IntelligenceKeys =
+    [
+        OptionKeys.LspContext, OptionKeys.LspFinders, OptionKeys.LspHover, OptionKeys.LspSignature, OptionKeys.LspClasses, OptionKeys.LspLiveText,
+        OptionKeys.LspReferences, OptionKeys.LspDefinition, OptionKeys.LspUsages, OptionKeys.LspUsageRanking, OptionKeys.LspDetails, OptionKeys.LspParameterHints,
+    ];
+
     private readonly SessionContext _context;
     private readonly Dictionary<string, Control> _fields = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _shownText = new(StringComparer.Ordinal);
@@ -122,6 +129,7 @@ internal sealed partial class OptionsWindow : RcWindow
             foreach ((string key, Control control) in _fields) Show(control, options.GetValue(key), key);
             syntaxtheme.IsEnabled = !options.SyncSyntaxTheme;
             backgroundtint.IsEnabled = !options.SyncBackgroundTint;
+            ShowIntelligenceEnabled(options.Lsp);
         }
         finally
         {
@@ -305,6 +313,14 @@ internal sealed partial class OptionsWindow : RcWindow
         UiSafe.Run(() => _context.App.Options.SetValue(key, value, this), "Options.Set " + key);
         if (key == OptionKeys.SyncSyntaxTheme) syntaxtheme.IsEnabled = value != "true";
         if (key == OptionKeys.SyncBackgroundTint) backgroundtint.IsEnabled = value != "true";
+        if (key == OptionKeys.Lsp) ShowIntelligenceEnabled(value == "true");
+    }
+
+    /// <summary>The switches of the script intelligence only mean something while the language service (<c>lsp</c>) is on.</summary>
+    private void ShowIntelligenceEnabled(bool lsp)
+    {
+        foreach (string key in IntelligenceKeys)
+            if (_fields.TryGetValue(key, out Control? control)) control.IsEnabled = lsp;
     }
 
     private void Update(Func<RcOptions, RcOptions> change) => UiSafe.Run(() => _context.App.Options.Update(change, this), "Options.Update");

@@ -1,7 +1,9 @@
 using Avalonia.Controls;
+using Avalonia.Threading;
 using RemoteControl.Protocol.Session;
 using RemoteControl.Scripting;
 using RemoteControl.Ui.Common;
+using RemoteControl.Ui.Scripts.Intelligence;
 using RemoteControl.Ui.Shell;
 
 namespace RemoteControl.Ui.Scripts;
@@ -9,22 +11,43 @@ namespace RemoteControl.Ui.Scripts;
 /// <summary>
 /// The script group's part of a session: the open editor windows and their unsaved-change tracking (<see cref="IScriptEditors"/>,
 /// offered as long as the session lives), the remembered editor windows (<c>script-windows.txt</c>), and opening them again when the
-/// NC connects (C++ <c>restoreOpenEditors</c>). Used on the UI thread.
+/// NC connects (C++ <c>restoreOpenEditors</c>); the scripts open in the windows, the class index the editors read the server's
+/// classes from and the names of the game (all ended with the session). Used on the UI thread.
 /// </summary>
 internal sealed class ScriptsSession : IScriptEditors
 {
     private readonly SessionContext _context;
     private readonly List<EditorWindow> _windows = [];
+    private readonly DispatcherTimer _sweepTimer;
     private bool _restored;
 
     private ScriptsSession(SessionContext context)
     {
         _context = context;
         Records = new ScriptWindowRecords(Path.Combine(context.App.Paths.UserDirectory, ScriptWindowRecords.FileName));
+        ClassIndex = new ServerClassIndex(() => context.Session, OpenScripts, () => DateTime.UtcNow, ServerClassIndexOptions.Default);
+        GameNames = new SessionGameNames(() => context.Session);
+        _sweepTimer = new DispatcherTimer { Interval = SweepInterval };
+        _sweepTimer.Tick += (_, _) => UiSafe.Run(ClassIndex.Sweep, "class index sweep");
     }
+
+    /// <summary>How often the class index looks at its time-outs and tells list changes.</summary>
+    public static TimeSpan SweepInterval { get; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Whether the class index's sweep timer runs (until the session ends).</summary>
+    internal bool IsSweeping => _sweepTimer.IsEnabled;
 
     /// <summary>Which editors have changes the server has not confirmed.</summary>
     public ScriptEditorTracker Tracker { get; } = new();
+
+    /// <summary>The live text of the scripts open in the session's editor windows.</summary>
+    public OpenScriptRegistry OpenScripts { get; } = new();
+
+    /// <summary>The classes, weapons and NPCs the editors read (from the open windows, else from the server, in memory only).</summary>
+    public ServerClassIndex ClassIndex { get; }
+
+    /// <summary>The players, weapons, NPCs and levels the editors offer.</summary>
+    public SessionGameNames GameNames { get; }
 
     /// <summary>The remembered editor windows.</summary>
     public ScriptWindowRecords Records { get; }
@@ -44,18 +67,30 @@ internal sealed class ScriptsSession : IScriptEditors
         ArgumentNullException.ThrowIfNull(context);
         if (context.Services.Get<IScriptEditors>() is ScriptsSession existing) return existing;
         var session = new ScriptsSession(context);
+        if (context.IsEnded)
+        {
+            // Ended already raised: nothing would stop a timer or end a subscription, so none is made. The index knows nothing.
+            session.ClassIndex.Dispose();
+            return session;
+        }
+
         IDisposable offer = context.Services.Provide<IScriptEditors>(session);
         IDisposable attachment = context.Attach(connection =>
         {
             EventHandler connected = (_, _) => UiSafe.Run(session.RestoreEditors, "restore script editors");
             connection.NcConnected += connected;
-            if (connection.IsNcAuthenticated) Avalonia.Threading.Dispatcher.UIThread.Post(() => UiSafe.Run(session.RestoreEditors, "restore script editors"));
+            if (connection.IsNcAuthenticated) Dispatcher.UIThread.Post(() => UiSafe.Run(session.RestoreEditors, "restore script editors"));
+            // A new connection object (reconnect, other account or server): the class index drops what it read from the old one.
+            session.ClassIndex.Refresh();
             return new Unsubscriber(() => connection.NcConnected -= connected);
         });
+        session._sweepTimer.Start();
         context.Ended += (_, _) =>
         {
+            session._sweepTimer.Stop();
             attachment.Dispose();
             offer.Dispose();
+            session.ClassIndex.Dispose();
         };
         return session;
     }

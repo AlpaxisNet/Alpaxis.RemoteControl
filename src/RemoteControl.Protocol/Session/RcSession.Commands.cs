@@ -258,6 +258,13 @@ public sealed partial class RcSession
     /// <inheritdoc />
     public Task<bool> RequestBanTypesAsync() => Run(() => SendBanTextNow(() => SendListerTextNow("bantypes", null, ClientPacketId.RequestText)), false);
 
+    /// <summary>Sends <c>GraalEngine,getmyrights,""</c> as a <c>sendtext</c> (the server reads it only there). On the context.</summary>
+    private Task<bool> SendMyRightsRequestNow() =>
+        SendRcNow(ClientPacketId.SendText, writer => writer.WriteText(Tokenized("GraalEngine", "getmyrights", string.Empty)));
+
+    /// <inheritdoc />
+    public Task<bool> RequestMyRightsAsync() => Run(SendMyRightsRequestNow, false);
+
     /// <inheritdoc />
     public Task<bool> RequestMissingFilesAsync() => Run(() =>
     {

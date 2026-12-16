@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using RemoteControl.Scripting;
+using RemoteControl.Scripting.Server;
 
 namespace RemoteControl.Scripting.Tests;
 
@@ -446,5 +447,87 @@ public sealed class Gs2DiagnosticsTests
     public void ControlCharacterMessage()
     {
         Assert.Contains(Gs2Diagnostics.Analyze("x = \0;"), diagnostic => diagnostic.Message == "Unexpected character 'U+0000'");
+    }
+
+    [Fact]
+    public void Two_dots_an_ellipsis_or_variadic_make_a_parameter_variadic()
+    {
+        foreach (string marker in new[] { "..", "...", "…", "args..", "values...", "variadic" })
+        {
+            ApiFunctionSignature signature = ApiFunctionSignature.FromParameters("format", ["string", marker]);
+            Assert.Equal((1, -1), (signature.MinimumParameters, signature.MaximumParameters));
+        }
+
+        DiagnosticsOptions options = Api(ApiFunctionSignature.FromParameters("format", ["string", ".."]));
+        foreach (string call in new[] { "format(\"a\");", "format(\"a %s\", b);", "format(\"%s%s%s%s\", a, b, c, d);" })
+        {
+            Assert.False(Has(Gs2Diagnostics.Analyze(call, options), DiagnosticSeverity.Warning, "format() expects"));
+        }
+
+        Assert.True(Has(Gs2Diagnostics.Analyze("format();", options), DiagnosticSeverity.Warning, "format() expects 1+ argument(s), got 0"));
+
+        // Every function of the server's tables with such a parameter takes any number of arguments from it.
+        var marked = ServerCatalog.Globals.Concat(ServerCatalog.Receivers.SelectMany(ServerCatalog.MembersOf))
+            .Where(member => member.Kind == ServerMemberKind.Function && member.Parameters.Any(parameter => parameter.Contains("..", StringComparison.Ordinal)))
+            .ToList();
+        Assert.Contains(marked, member => member.Name == "format");
+        Assert.Contains(marked, member => member.Name == "printf");
+        Assert.All(marked, member => Assert.Equal(-1, ApiFunctionSignature.FromParameters(member.Name, member.Parameters).MaximumParameters));
+    }
+
+    [Fact]
+    public void Overloads_of_one_name_merge_their_arities()
+    {
+        // Two definitions of one name, and a member of a Gui class with that name: any count one of them takes is fine.
+        DiagnosticsOptions options = Api(
+            ApiFunctionSignature.FromParameters("addrow", ["int"]),
+            ApiFunctionSignature.FromParameters("GuiContextMenuCtrl.addrow", ["int", "str"]),
+            ApiFunctionSignature.FromParameters("other", ["a"]),
+            ApiFunctionSignature.FromParameters("other", ["a", "b", "c"]));
+        Assert.False(Has(Gs2Diagnostics.Analyze("addRow(temp.i);", options), DiagnosticSeverity.Warning, "expects"));
+        Assert.False(Has(Gs2Diagnostics.Analyze("addRow(temp.i, temp.file);", options), DiagnosticSeverity.Warning, "expects"));
+        Assert.True(Has(Gs2Diagnostics.Analyze("addRow(1, 2, 3);", options), DiagnosticSeverity.Warning, "addRow() expects 1-2 argument(s), got 3"));
+        Assert.False(Has(Gs2Diagnostics.Analyze("other(1, 2);", options), DiagnosticSeverity.Warning, "expects"));
+        Assert.True(Has(Gs2Diagnostics.Analyze("other(1, 2, 3, 4);", options), DiagnosticSeverity.Warning, "other() expects 1-3 argument(s), got 4"));
+
+        // The built-in table joins the union, and a member of a class alone never makes a name checked.
+        Assert.False(Has(Gs2Diagnostics.Analyze("echo(1, 2);", Api(ApiFunctionSignature.FromParameters("TServerPlayer.echo", ["a", "b"]))), DiagnosticSeverity.Warning, "expects"));
+        Assert.False(Has(Gs2Diagnostics.Analyze("show(1, 2, 3);", Api(ApiFunctionSignature.FromParameters("GuiWindowCtrl.show", []))), DiagnosticSeverity.Warning, "expects"));
+    }
+
+    [Fact]
+    public void Nothing_is_claimed_about_names_inside_a_with_body()
+    {
+        // Inside "with (object) { }" a bare name is a member of the object: no "implicit variable", no arity of a global.
+        const string snippet = "function onCreated() {\n  with (findimg(20001)) {\n    red = blue = green = 0.9;\n    x = 10;\n    echo(1, 2);\n  }\n}\n";
+        IReadOnlyList<Diagnostic> inside = Gs2Diagnostics.Analyze(snippet);
+        Assert.DoesNotContain(inside, d => d.Message.StartsWith("Likely implicit variable", StringComparison.Ordinal));
+        Assert.False(Has(inside, DiagnosticSeverity.Warning, "echo() expects"));
+
+        // The same outside a with body is still reported, also after a with that closed and in the next function.
+        const string outside = "function onCreated() {\n  with (findimg(1)) { red = 1; }\n  green = 2;\n  echo(1, 2);\n}\nfunction other() { blue = 3; }\n";
+        IReadOnlyList<Diagnostic> after = Gs2Diagnostics.Analyze(outside);
+        Assert.DoesNotContain(after, d => d.Message == "Likely implicit variable 'red'; declare it if local");
+        Assert.Contains(after, d => d.Message == "Likely implicit variable 'green'; declare it if local");
+        Assert.Contains(after, d => d.Message == "Likely implicit variable 'blue'; declare it if local");
+        Assert.True(Has(after, DiagnosticSeverity.Warning, "echo() expects"));
+
+        // Nested with bodies, and a with whose body is not closed yet.
+        const string nested = "with (a) { with (b) { inner = 1; } middle = 2; }\nlast = 3;\nwith (c) { open = 4;";
+        IReadOnlyList<Diagnostic> deep = Gs2Diagnostics.Analyze(nested);
+        Assert.DoesNotContain(deep, d => d.Message.Contains("'inner'", StringComparison.Ordinal) || d.Message.Contains("'middle'", StringComparison.Ordinal) || d.Message.Contains("'open'", StringComparison.Ordinal));
+        Assert.Contains(deep, d => d.Message == "Likely implicit variable 'last'; declare it if local");
+    }
+
+    [Fact]
+    public void The_join_note_gives_way_to_the_reference_checks()
+    {
+        const string text = "join(\"system_tileset\");\n";
+        Assert.True(Has(Gs2Diagnostics.Analyze(text), DiagnosticSeverity.Info, "availability depends on the connected server"));
+        var references = new RemoteControl.Scripting.Intelligence.IntelligenceContext(
+            RemoteControl.Scripting.Semantics.ScriptModel.Build(text), ApiDefinitionSet.BuiltInOnly,
+            RemoteControl.Scripting.Semantics.NoClassSource.Instance, RemoteControl.Scripting.Intelligence.NoGameNames.Instance);
+        Assert.DoesNotContain(Gs2Diagnostics.Analyze(text, new DiagnosticsOptions { References = references }),
+            d => d.Message.Contains("availability depends on the connected server", StringComparison.Ordinal));
     }
 }

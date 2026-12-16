@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RemoteControl.Scripting.Tests" />
+    <!-- The class index of the script editor applies the same rule for names it may ask the server for (ClassNames). -->
+    <InternalsVisibleTo Include="RemoteControl.Ui.Scripts" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Highlighting\Graal.xshd" LogicalName="RemoteControl.Scripting.Highlighting.Graal.xshd" />

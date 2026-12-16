@@ -1,3 +1,6 @@
+using RemoteControl.Scripting.Intelligence;
+using RemoteControl.Scripting.Semantics;
+
 namespace RemoteControl.Scripting;
 
 /// <summary>An online player offered when completing inside a string literal.</summary>
@@ -33,6 +36,18 @@ public enum CompletionItemKind
 
     /// <summary>An identifier found in the current script.</summary>
     Identifier,
+
+    /// <summary>A variable of the script (<c>temp.x</c>, <c>this.x</c> ...) or a parameter of its function.</summary>
+    Variable,
+
+    /// <summary>An enum, or a member of one.</summary>
+    Enum,
+
+    /// <summary>A property or variable of an object: a member of the server's or the Gui tables, or of a Gui type in the API.</summary>
+    Member,
+
+    /// <summary>A word of the language or a scope word (<c>if</c>, <c>return</c>, <c>temp</c> ...).</summary>
+    Keyword,
 }
 
 /// <summary>One completion proposal.</summary>
@@ -44,13 +59,23 @@ public enum CompletionItemKind
 /// <param name="Info">The detail text.</param>
 /// <param name="Summary">The preview strip text.</param>
 /// <param name="Definition">The API or local definition behind the item, or null for players and identifiers.</param>
-public sealed record CompletionItem(string Label, string InsertText, CompletionItemKind Kind, string KindLabel, string Scope, string Info, string Summary, ApiDefinition? Definition);
+public sealed record CompletionItem(string Label, string InsertText, CompletionItemKind Kind, string KindLabel, string Scope, string Info, string Summary, ApiDefinition? Definition)
+{
+    /// <summary>
+    /// The key to give <see cref="Intelligence.CompletionUsage.Record"/> when the item is accepted: <c>"receiver.name"</c> or the name alone,
+    /// in lower case, names only. Empty for an item of the old completion, whose use is not counted.
+    /// </summary>
+    public string UsageKey { get; init; } = string.Empty;
+}
 
 /// <summary>The proposals for one caret position.</summary>
 /// <param name="Prefix">The identifier characters before the caret on its line, as typed.</param>
 /// <param name="ReplaceStart">Start of the text an accepted item replaces (the prefix).</param>
 /// <param name="ReplaceLength">Length of the text an accepted item replaces.</param>
-/// <param name="Items">At most 16 items: API and script functions by rank, then players, then identifiers.</param>
+/// <param name="Items">
+/// From the old engine at most 16 items: API and script functions by rank, then players, then identifiers. From the completion
+/// by context (<see cref="ScriptIntelligence.Complete"/>) at most <see cref="ScriptIntelligence.MaximumProposals"/>, best first.
+/// </param>
 public sealed record CompletionResult(string Prefix, int ReplaceStart, int ReplaceLength, IReadOnlyList<CompletionItem> Items)
 {
     /// <summary>A result without items.</summary>
@@ -309,11 +334,18 @@ public sealed class CompletionEngine
     /// <param name="caretOffset">The caret offset.</param>
     /// <param name="players">Online players of a live connection; pass an empty list when disconnected.</param>
     /// <param name="trigger">How the completion was requested.</param>
+    /// <param name="context">
+    /// What the editor knows of the script and its classes; when given, the completion by context
+    /// (<see cref="ScriptIntelligence.Complete"/>) answers first, and the old proposals are used only when it has no opinion or
+    /// fails. A context whose model was built from another text is rebuilt from <paramref name="text"/>. Null: the old proposals.
+    /// </param>
     /// <returns>The proposals; empty for an interactive request with a prefix shorter than two characters.</returns>
-    public CompletionResult Propose(string? text, int caretOffset, IReadOnlyList<OnlinePlayer>? players, CompletionTrigger trigger = CompletionTrigger.UserRequested)
+    public CompletionResult Propose(string? text, int caretOffset, IReadOnlyList<OnlinePlayer>? players, CompletionTrigger trigger = CompletionTrigger.UserRequested,
+        IntelligenceContext? context = null)
     {
         string source = text ?? string.Empty;
         int caret = Math.Clamp(caretOffset, 0, source.Length);
+        if (context is not null && ProposeByContext(context, source, caret, trigger) is { } contextual) return contextual;
         int prefixStart = PrefixStart(source, caret);
         string typed = source.Substring(prefixStart, caret - prefixStart);
         string prefix = typed.ToLowerInvariant();
@@ -377,6 +409,22 @@ public sealed class CompletionEngine
             }
         }
         return new CompletionResult(typed, prefixStart, typed.Length, items);
+    }
+
+    // The completion by context; null, and nothing logged, when it has no opinion or anything in it fails.
+    private static CompletionResult? ProposeByContext(IntelligenceContext context, string source, int caret, CompletionTrigger trigger)
+    {
+        try
+        {
+            IntelligenceContext current = string.Equals(context.Model?.Text, source, StringComparison.Ordinal)
+                ? context
+                : context with { Model = ScriptModel.Build(source) };
+            return ScriptIntelligence.Complete(current, caret, trigger);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private static int CompareRanked((int Score, ApiDefinition Definition) left, (int Score, ApiDefinition Definition) right)

@@ -8,6 +8,7 @@ Alpaxis list server built in, and any other network one setting away.
 [Download](https://github.com/AlpaxisNet/RemoteControl/releases/latest) ·
 [Sign in](#sign-in) ·
 [What it does](#what-it-does) ·
+[Script editor](#what-the-script-editor-does-now) ·
 [Your files](#your-files) ·
 [Build and test](#build-and-test) ·
 [Extensions](docs/EXTENSIONS.md) ·
@@ -38,8 +39,8 @@ what changed is underneath:
 
 | | |
 | --- | --- |
-| Code | about 64,000 lines of documented C# in 14 libraries, 28,000 lines of tests |
-| Tests | **1,630**, all without a network, a screen or the user's files (one more runs on Windows only); two more run on request against a test network of your own |
+| Code | about 79,000 lines of documented C# in 15 projects, 39,000 lines of tests |
+| Tests | **2,251** on Windows, all without a network, a screen or the user's files (some more run only on Linux, or only on Windows); two more run on request against a test network of your own |
 | Systems | Windows 10 and 11 (x64), Linux (x64, X11 or XWayland); packages built by GitHub Actions on every tag |
 | Network | the list server, the RC and NC connections and their file transfers in managed code; tried live against an Alpaxis network |
 
@@ -106,7 +107,7 @@ tray icon (the session stays signed in) and asks before signing out when there i
 | --- | --- |
 | **Chat** | the RC chat, the NC chat, IRC channels and extension output in tabs; time stamps, alerts, emotes, links, `@mention` and command completion, a find bar, a chat log file |
 | **Players** | the player list with other servers, guilds and channels; private and mass messages with history; attributes, rights, comments, account, profile, warp, disconnect, reset; bans in the old and the new form with their history; the accounts list |
-| **Scripts** | weapons, classes, database NPCs and levels over the NC; an editor with highlighting, live checking, completion from a script API description, hover and signature help, formatting, find and replace, a minimap; an external editor with upload on save. An editor counts as saved only when the text really went to the server, and closing one with changes asks |
+| **Scripts** | weapons, classes, database NPCs and levels over the NC; an editor with highlighting, live checking, completion, hover and signature help that know the scope, the object and the classes a script imports or joins ([what the editor does now](#what-the-script-editor-does-now)), formatting, find and replace, a minimap; an external editor with upload on save. An editor counts as saved only when the text really went to the server, and closing one with changes asks |
 | **Server settings** | server options, server flags and folder configuration as text |
 | **Files** | a file browser as a list or as icons, with previews: upload (also by dropping files from the file manager, on Windows and on Linux), download, rename, move, delete, edit, open with the desktop's program and upload again when the file changes |
 | **Server Backup** | Files → Server Backup downloads every file the account may read into a folder of your choice, in the server's folders (`levels/start.nw` goes to `levels/start.nw`); running it again fetches only what changed, keeps the earlier copy of a changed file in `.earlier-copies/`, and never deletes anything |
@@ -120,6 +121,139 @@ Command line: `--debug` prints the program's log to standard error, `--packetlog
 (`--mcp-instance N`) runs the MCP server, `--headless` runs the program with no window on the desktop and no display needed, for
 MCP clients to drive ([docs/MCP.md](docs/MCP.md#without-a-desktop)).
 
+## What the script editor does now
+
+The editor of weapons, classes and database NPCs reads the script in front of it, the tables of what the game server really has
+([docs/SERVER-TABLES.md](docs/SERVER-TABLES.md)) and the classes the script imports or joins, which it reads from the server when it
+needs them. Where it cannot tell, it offers and says nothing rather than guess, and it falls back to what the editor did before.
+Everything below needs the master option `lsp` ("LSP / autocomplete"), and each part has a switch of its own
+([the twelve switches](#the-twelve-switches)).
+
+- **Completion by context.** After `temp.`, `this.`, `thiso.`, `player.`, `client.`, `server.` and the other scopes, the members that
+  scope has; after a variable whose kind it can follow (`new X`, `findplayer(...)`, `findnpc(...)`, `findweapon(...)`,
+  `findlevel(...)`, a copy of another member), the members of that kind; inside `new GuiWindowCtrl() { ... }` the members every
+  control has (`GuiControl`: `extent`, `profile`, `visible`...) and those the script API lists for that control; inside `with (expr) { ... }` the members of `expr`; after `function` the events;
+  after `new` what can be made; after `Class::` the public functions of the class. Typing a `.` (or `::`) opens the list by itself (in a
+  script longer than 16 Ki characters, a moment later, when the background analysis has read it, if the caret is still there),
+  and when the editor does not know the object it shows nothing instead of every name. The list holds up to 150 rows; each shows its
+  kind, its type and its documentation (a JSDoc comment for a function of a script, the server's help for a member of the game).
+- **Names inside the finders.** With the caret inside the first string of `findweapon(`, `findplayer(`, `findnpc(`, `findlevel(`
+  (and the other functions of the table in [docs/SERVER-TABLES.md](docs/SERVER-TABLES.md#names-inside-the-finders)), the editor offers
+  the weapons, the players online, the NPCs or the levels from the lists the session already holds. Only the first argument is
+  offered; nothing is offered for a second one, nor inside any other string (the players online are no longer offered in a plain
+  string). These names are not ranked or counted by use.
+- **Hover and signature help by context.** Both show the signature, the kind, the side and the JSDoc of a function wherever it comes
+  from: the script, a class it imports or joins, `Class::f`, a method of an object whose kind is known, the server's tables or the
+  script API. Signature help survives brackets and nested calls in the arguments. The hover on the name of a class says that it
+  exists and cannot be read (only when the class list holds the name; otherwise only that its script cannot be read), or that it
+  does not exist, when that is what is known. Both are drawn in the editor's syntax colours:
+  the signature as coloured code with the kind as a badge, dimmed labels, coloured parameters and types, and the example highlighted.
+- **Classes read from the server, on demand.** `import Name`, `join("Name")` and `Name::function(` make the editor
+  ask the server for that class's script (at most three requests at a time, up to five seconds each) and offer its functions, and
+  those of the classes it imports and joins in turn (at most four levels, 64 classes). `import` and `Class::` bring the public
+  functions, `join` all of them. `new Name(` is no class: the server's `new` makes an object of a type of the game, a profile or a
+  global template, so after `new` only the Gui controls and the classes of the script API are offered, and no function of a class
+  is shown as a constructor (a hover or F12 on the name still says what is known of a class of that name). A class the account cannot read, that does not exist, that does not answer in time,
+  that does not parse or that is too large is silently ignored: nothing is offered from it, nothing is reported, nothing waits.
+  The server gives no answer for "no right" or "no such class", so silence is never taken as "missing". If the account's own rights
+  say `NPC-Control=0` ([getmyrights](#what-is-different-from-the-c-version)), the editor does not even ask.
+- **Live text of open windows.** A weapon, a class or an NPC script open in an editor window is read by the other editors from the
+  window's text, saved or not, a moment after each edit, and the editors that use it update their lists and warnings. The editor
+  never requests a script that is open in a window.
+- **Reference warnings.** Yellow warnings, which never stop a save, for a class that an `import`, a `join("...")` or a `Class::f(`
+  names and the server's class list does not have (`No class named "X".`), for a class that was read but is written in another case
+  than the server's (the message gives the server's spelling), and for `Class::f(` when the class was read in full, with everything
+  it imports and joins, and has no function `f` (`Class "X" has no function "f".`): like the server, `Class::f(` finds any function
+  of the class, public or not, and of the classes it joins. Never warned: anything at all until the server's class list has arrived;
+  a class that is loading, cannot be read or whose text has not been read; a class whose script the editor could not read whole (a
+  failure, or 20,000 functions, the most it keeps); a walk that met an unknown class or hit a limit; a name that looks like a path;
+  `this::`, `super::` and the other scopes before `::`; `new Name(` (the server's `new` makes an object of a type of the game, a
+  profile or a global template, never an object of a class, so it says nothing about the class list); a script of 1 MiB or more. At
+  most 200 warnings per script. The warnings follow the class list and the texts as they change, also the live text of an open class
+  window. With these warnings on, the older note on every `join("...")` ("availability depends on the connected server") is no
+  longer given (the warnings say whether the class is there); with them off it is, as before.
+- **Go to definition: Ctrl+click and F12.** On the name of a class, or of a function, an enum or another
+  symbol of this script, of a class, or of a weapon or NPC that a finder returned. Holding Ctrl over a name that can be followed
+  underlines it in the link colour of the theme and shows the hand pointer (only once the script has been analysed, and not for a
+  script of 1 MiB or more); the underline goes when Ctrl is released, the pointer leaves, the window loses the focus, or the text
+  changes or scrolls. In the same script the caret moves; in another one that script opens in its editor window with the
+  place selected (or comes forward when it is open). A class that is missing, unreadable or still being read opens nothing and the
+  status line of the editor says why.
+- **Where it is used: Shift+F12.** The places that use a function, a class or a member, one row per use (`script:line  text`), in the
+  scripts open in windows and the classes the editor has read so far, and the list says so ("Open scripts and classes read so far
+  only."). It is not a search of the whole server. Enter or a click goes to the place.
+- **Completion ranked by use.** Among suggestions that match equally well, what you pick most and most recently comes first. The
+  counts are kept in `completion-usage.json` in the editor cache folder (`cache/editors/` in [your folder](#your-files)): names only
+  (`player.account`, `util.show`), never the text of a script or a class nor the names of players, weapons, NPCs or levels, at most 5,000 names, an old use weighing half after 100
+  other picks; it is written whole when an editor window closes. A file that is not a table of counts is renamed aside and the counts start
+  again; a file that cannot be read at all (locked, no access) is left as it is, the counts start empty and the file is not written
+  over until the program runs again.
+- **Inline parameter names.** Before each argument of a call the editor can resolve it shows the name of the parameter
+  (`echo(` shows `text:`), like the parameter hints of an IDE. A parameter declared with a prefix shows the name after it
+  (`function check(temp.pl, temp.weaponName)` shows `pl:` and `weaponName:`; signature help still shows the parameter as declared).
+  Nothing is shown when the argument is only a name, or a chain of names, whose last name is the parameter's (`pl`, `temp.pl`,
+  `this.pl` for `pl`), for arguments past the parameters, for a bare `..` or `…` of a function of the API (it names no parameter),
+  or for a call of a class that cannot be read. The server's tables and the
+  script API name some parameters by their type (`str`, `float`, `int`, `obj`, `object`, `bool`, `array`, `var`): those are left out,
+  while a function of a script, a class, a weapon or an NPC always shows its own parameter names.
+- **The older checks of the editor.** The yellow arity warning (`f() expects 2 argument(s), got 3`) takes a parameter written
+  `..`, `...` or `…` (as in `format(string, ..)`) as any number of arguments, and when one name has several definitions (the
+  built-in table, the API, a member of a Gui class such as `GuiContextMenuCtrl.addrow(int, str)` beside `addrow(int)`, the
+  server's tables) it accepts every count one of them accepts. Inside the body of `with (object) { ... }` a bare name may be a
+  member of the object, so there it gives neither "Likely implicit variable" nor an arity warning.
+- **Class texts stay in memory.** The classes the editor reads are kept in memory only, for the session they were read from, and
+  never written to disk. The only file this feature writes is `completion-usage.json`.
+
+### The twelve switches
+
+Options > Script > "Script intelligence", all on by default; the whole group follows the master `lsp` ("LSP / autocomplete") and is
+unavailable while that is off. A key missing from an old `control2config.txt` takes its default, `true`. Each switch turns off only its
+own part; the others, and the editor's older behaviour, stay.
+
+| Option (key) | Turning it off |
+| --- | --- |
+| Completion by context (`lspcontext`) | the older completion: no members after a dot, no Gui blocks, `with` or `Class::`; the names inside the finders and the ranking go with it, because they are read through the context |
+| Names in `findweapon`, `findplayer`, `findnpc`, `findlevel` (`lspfinders`) | the names inside the finders: only the player finders (`findplayer` and the like) still offer the players online |
+| Hover by context (`lsphover`) | the older hover, without the context |
+| Signature help by context (`lspsignature`) | the older signature help |
+| Read classes, weapons and NPCs from the server (`lspclasses`) | the editor has no class source at all: nothing is requested, prefetched or listened for, so no functions of classes, no reference warnings (they need the classes), and no classes among the places of Shift+F12 |
+| Share live text of open windows between editors (`lsplivetext`) | the window publishes no text: other editors see nothing of a class open in it (they do not get the server's text of it either) |
+| Reference warnings (`lspreferences`) | no warnings about classes and their functions |
+| Go to definition, Ctrl+click and F12 (`lspdefinition`) | F12 is not taken and Ctrl+click does what it did |
+| Where it is used, Shift+F12 (`lspusages`) | Shift+F12 does nothing |
+| Rank completion by use (`lspusageranking`) | no ranking and nothing is recorded |
+| Type and documentation beside suggestions (`lspdetails`) | the list shows the kind, the label and the scope only, and no preview strip |
+| Inline parameter names (`lspparamhints`) | no parameter names in calls |
+
+### Deliberately left out, and limits
+
+- **Run-time and server-side gaps.** Members made at run time (`this.x = 1;`, `getdynamicvarnames()`) stay dynamic and are completed
+  only from the script. The tables have no members for the classes in the "Coverage gaps" of [docs/SERVER-TABLES.md](docs/SERVER-TABLES.md)
+  (`TSocket`, `TProjectile`, the tile classes, ...): no completion for them and no warning. A user class named like an engine type
+  (`TStaticVar`) is not checked after `new`.
+- **The last assignment wins.** `temp.p = findplayer(x); temp.p = temp.p.account;` leaves `temp.p` with no known kind: the editor
+  loses a completion rather than offer a wrong one.
+- **Only the classes a script names are read.** There is no list of every class by its functions, no rename, no outline and no
+  search of the whole server.
+- **A class list a moment old.** When a class is added on the server, the editor learns it with the next class list, about half a
+  second later; until then a reference to it may still be warned as missing (the warning goes by itself).
+- **A weapon created on the server by someone else after the list arrived is not known** until the weapon list is read again.
+  Only classes are checked against the server's list, so nothing is warned: the weapon just has no hover and no definition.
+- **Class limits.** At most 200 scripts are held (the least recently used is dropped), a text of more than 512 KiB (as UTF-8) from the
+  server is not read, a script that gets no answer is not asked again for five minutes, and a walk through the classes a class imports and joins stops at four levels, 64 classes
+  or 20,000 functions and is then read only in part (a limit is never taken as proof that something is missing).
+- **Large scripts.** A script of 1 MiB or more is not analysed at all: no context, no warnings, no hints, no definitions. In a
+  script of more than 16,384 characters, completion while typing, hover and signature help, and in one of more than 131,072
+  characters also Ctrl+Space, F12 and Shift+F12, wait for the analysis in the background and use the older completion meanwhile
+  (F12 says "The script is still being analysed; try again in a moment.").
+- **Inline hints have a budget.** At most 2,000 hints per script, the calls after them get none; finding the receiver of a member call
+  (`obj.f(`, `Class::f(`) in a very long function costs part of a budget of 16 million characters and 8,000 calls, so the member
+  calls late in an enormous function get no hint.
+- **With `lsplivetext` off,** other editors see nothing from a class that is open in a window, and F12 and completion from another
+  editor may not know the changes made there.
+- **The tables are a copy.** The editor's tables come from the game server's source at a pinned commit, not from the server you are
+  signed in to ([docs/SERVER-TABLES.md](docs/SERVER-TABLES.md)): a newer or older server may have more or fewer members.
+
 ## Your files
 
 Everything of yours is in one folder: `%LOCALAPPDATA%\GScriptRC` on Windows, `~/.config/GScriptRC` on Linux (`XDG_CONFIG_HOME` is
@@ -132,7 +266,7 @@ honoured). The folder keeps the name the C++ version used, so its users find the
 | `listservers.conf` | your own list servers (`name<TAB>host<TAB>port`); Alpaxis is built in and not in this file |
 | `logs/` | the chat log (when switched on), the program's log and `crash.log` |
 | `PMs/` | private-message history, one file per account |
-| `Downloads/`, `ExternalEditor/`, `cache/`, `extensions/` | downloaded files, the external editor's workspace, previews and editor data, your extensions |
+| `Downloads/`, `ExternalEditor/`, `cache/`, `extensions/` | downloaded files, the external editor's workspace, previews and editor data (`cache/editors/completion-usage.json` is how often you picked each completion, names only; the texts of classes read from a server are never written to disk), your extensions |
 | `mcp-audit.log`, `mcp-backups/`, `mcp-files/` | the MCP audit log, the previous version of everything MCP tools overwrote or deleted on a server, and the MCP workspace (local folders for `rc_export` and `rc_import`) |
 
 A file the program cannot read is never overwritten: it is kept, and you are told.
@@ -159,13 +293,14 @@ publishes the packages of every `v*` tag as a release ([release.yml](.github/wor
 | --- | --- |
 | [`src/RemoteControl.Protocol`](src/RemoteControl.Protocol) | the network: the list server, the RC and NC connections, file transfers, the texts users edit (rights, accounts, attributes, bans) |
 | [`src/RemoteControl.Core`](src/RemoteControl.Core) | settings and storage: options, saved accounts, list-server profiles, paths, the crash log |
-| [`src/RemoteControl.Scripting`](src/RemoteControl.Scripting) | the script language: checking, formatting, completion, find and replace, highlighting definitions |
+| [`src/RemoteControl.Scripting`](src/RemoteControl.Scripting) | the script language: checking, formatting, completion, find and replace, highlighting definitions, the model of a script and the intelligence built on it (`Semantics`, `Server`, `Intelligence`) |
 | [`src/RemoteControl.Extensions`](src/RemoteControl.Extensions), [`src/RemoteControl.Sync`](src/RemoteControl.Sync) | extension packages and the MCP server; synchronisation and git backups: each without its windows |
 | [`src/RemoteControl.Ui.Common`](src/RemoteControl.Ui.Common), [`src/RemoteControl.Ui.Shell`](src/RemoteControl.Ui.Shell) | what every window shares (themes, pictures, controls, dialogs, error handling) and what the groups of windows agree on (sessions, the tool registry) |
 | [`src/RemoteControl.Ui.*`](src) | one library per group of windows: `Start` (login, server list, list servers), `Session` (main window, options), `Players`, `Scripts`, `Files`, `Extensions` |
 | [`src/RemoteControl.App`](src/RemoteControl.App) | the program: start-up, sessions, the tray icon, the global hotkey, the MCP host |
 | [`tests/`](tests) | one test project per library, the fake servers and the screenless test kit they share |
 | [`assets/runtime`](assets/runtime) | pictures, sounds, fonts, language files and the default options, built into the published program |
+| [`tools/`](tools) | `ExtractServerTables`, which writes the script editor's tables of the game server's members from the server's own documentation ([docs/SERVER-TABLES.md](docs/SERVER-TABLES.md)); nothing in the build needs it |
 | [`scripts/`](scripts), [`.github/workflows`](.github/workflows) | packaging, and the builds GitHub runs |
 
 ## Documentation
@@ -173,6 +308,7 @@ publishes the packages of every `v*` tag as a release ([release.yml](.github/wor
 - [AGENTS.md](AGENTS.md): how the code is laid out and the rules every change keeps, for people and agents alike
 - [docs/EXTENSIONS.md](docs/EXTENSIONS.md): writing, packaging and debugging extensions
 - [docs/MCP.md](docs/MCP.md): the MCP server: switching it on, permissions and approvals, every tool, recipes
+- [docs/SERVER-TABLES.md](docs/SERVER-TABLES.md): what the script editor knows of the game server's own objects, where it comes from, and what it cannot see
 
 ## What is different from the C++ version
 
@@ -188,7 +324,20 @@ On purpose:
   before a ban without an end when a type's length is not known and sends that ban with the length 0, which Alpaxis reads as no
   end, and it asks before banning again a ban that ended while the window was open. A ban keeps its own type even when the server's list
   does not have it. Admin messages appear as alert lines in the RC chat.
-
+- Once the login is complete, and again after every reconnect, the program asks the game server for the account's own rights: the
+  `sendtext` `GraalEngine,getmyrights` (it needs no right). An Alpaxis server answers on that connection only with the server text
+  `GraalEngine,myrights,"",` and one line per right (`warptoxy=1` ... `NPC-Control=0`), then the account's folder rights
+  (`rw world/*`), and sends it again whenever the account's rights change. Nothing appears in the RC chat. A server that does not
+  know the request never answers, and then nothing changes. The program uses the answer for one thing only: when it says
+  `NPC-Control=0`, the script editor does not ask the server for classes, weapons or NPC scripts the account could not read: it
+  shows them as unreadable at once instead of waiting five seconds for an answer that never comes, and it never calls such a class
+  missing. A script open in an editor window, or read before, stays readable. When the right comes back (the server sends the
+  answer again whenever the rights change), the scripts that could not be asked are asked again at once. A right the answer does
+  not name counts as unknown, never as denied; with no answer at all (a server that does not know the request) the editor asks as
+  before and takes silence for "cannot be read". To see whether it worked, look in the program's log (`logs/` in
+  [your folder](#your-files)): `My rights are asked for (getmyrights).` when the request is sent, then `My rights received:
+  NPC-Control=1, 19 rights, 2 folder rows.` when an answer is used (counts only, never a right's name or a folder), or `A myrights
+  answer was dropped: ...` when one could not be read. No line after the request means the server did not answer it.
 - The built-in list server is Alpaxis; the C++ inserted a "Retail" profile for another network by itself. A profile of your own
   with that name stays as it is.
 - Deleting an account, a file, a script, an NPC or an extension asks first. After a disconnect the main window stays and offers to

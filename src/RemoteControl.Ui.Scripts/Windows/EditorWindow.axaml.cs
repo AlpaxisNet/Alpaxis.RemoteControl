@@ -7,8 +7,12 @@ using Avalonia.Threading;
 using RemoteControl.Core;
 using RemoteControl.Protocol.Session;
 using RemoteControl.Scripting;
+using RemoteControl.Scripting.Intelligence;
+using RemoteControl.Scripting.Semantics;
 using RemoteControl.Ui.Common;
+using RemoteControl.Ui.Scripts.Intelligence;
 using RemoteControl.Ui.Shell;
+using ProtocolKind = RemoteControl.Protocol.Session.ScriptKind;
 
 namespace RemoteControl.Ui.Scripts;
 
@@ -29,6 +33,7 @@ internal sealed partial class EditorWindow : RcWindow
     private readonly EditorBackup? _backup;
     private readonly DispatcherTimer _tintTimer;
     private readonly DispatcherTimer _geometryTimer;
+    private readonly DispatcherTimer _publishTimer;
     private readonly TextBlock _lineStatus;
     private readonly TextBlock _status;
     private readonly Border _infoBar;
@@ -50,6 +55,8 @@ internal sealed partial class EditorWindow : RcWindow
     private bool _asking;
     private bool _firstBind = true;
     private string? _pendingServerText;
+    private (DefinitionTarget Target, string Name)? _pendingReveal;
+    private string _navigationStatus = string.Empty;
 
     public EditorWindow() : this(null!, new LevelListTarget())
     {
@@ -86,6 +93,7 @@ internal sealed partial class EditorWindow : RcWindow
             PlayerSource = () => _context.Session.Players.Where(player => !player.IsChannel).Select(player => new OnlinePlayer(player.Account, player.Nickname, player.Community)).ToArray(),
         };
         this.FindControl<ContentControl>("EditorHost")!.Content = _editor;
+        WireIntelligence();
         _backup = _context.ServerName.Length > 0 && target.BackupType.Length > 0 ? new EditorBackup(_context.App.Paths.BackupDirectory, _context.ServerName) : null;
 
         _tracked = _scripts.Tracker.Track(Title, string.Empty, _context);
@@ -93,7 +101,10 @@ internal sealed partial class EditorWindow : RcWindow
         _tintTimer.Tick += (_, _) => { _tintTimer.Stop(); UiSafe.Run(() => _editor.ChangedLines = _tracked.ChangedLines, "changed lines"); };
         _geometryTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _geometryTimer.Tick += (_, _) => { _geometryTimer.Stop(); UiSafe.Run(SaveGeometry, "editor geometry"); };
-        OnClosedOnce(() => { _tintTimer.Stop(); _geometryTimer.Stop(); });
+        // The live text reaches the other editors (the class index) after the same pause the editor waits before it analyses.
+        _publishTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(EditorLimits.AnalysisDelayMilliseconds) };
+        _publishTimer.Tick += (_, _) => { _publishTimer.Stop(); UiSafe.Run(PublishLiveText, "publish the live text"); };
+        OnClosedOnce(() => { _tintTimer.Stop(); _geometryTimer.Stop(); _publishTimer.Stop(); });
 
         _editor.TextChanged += UiSafe.Handler((_, _) => OnTextChanged(), "editor text");
         _editor.CaretLineChanged += UiSafe.Handler((_, _) => _lineStatus.Text = "Line: " + _editor.CaretLine, "editor line");
@@ -342,6 +353,8 @@ internal sealed partial class EditorWindow : RcWindow
             HideInfo();
             return;
         }
+        // The server's text this window already holds (someone else asked for it): nothing changed for the user.
+        if (_pendingServerText is null && string.Equals(text, _tracked.ConfirmedText, StringComparison.Ordinal)) return;
         if (!_tracked.IsDirty)
         {
             int caret = _editor.Editor.CaretOffset;
@@ -376,7 +389,10 @@ internal sealed partial class EditorWindow : RcWindow
         _tracked.SetServerText(text, true);
         _editor.ChangedLines = null;
         if (image is not null && (first || string.IsNullOrEmpty(_iconBox.Text))) _iconBox.Text = image;
+        _publishTimer.Stop();
+        PublishLiveText();
         SetStatus(string.Empty);
+        ApplyReveal();
         if (_backup is not null) _ = _backup.WriteAsync(_target.BackupType, _target.BackupTarget, text, modified: false);
         _scripts.RaiseChanged();
         if (first) UiSafe.Fire(() => OpenExternalAsync(text), "open the external editor");
@@ -409,7 +425,38 @@ internal sealed partial class EditorWindow : RcWindow
         _tracked.UpdateText(_editor.Text);
         _tintTimer.Stop();
         _tintTimer.Start();
+        if (LiveScript() is not null && LiveTextOn)
+        {
+            _publishTimer.Stop();
+            _publishTimer.Start();
+        }
     }
+
+    // The weapon, class or NPC this window edits, as the open-script registry keys it; null for any other text.
+    private (ProtocolKind Kind, string Name, int NpcId)? LiveScript() => _target switch
+    {
+        WeaponTarget => (ProtocolKind.Weapon, _target.Name, 0),
+        ClassTarget => (ProtocolKind.Class, _target.Name, 0),
+        NpcScriptTarget npc => (ProtocolKind.Npc, npc.Name, npc.Id),
+        _ => null,
+    };
+
+    // Hands the text the window has now (unsaved edits included) to the other editors; nothing before the text arrived. With the
+    // live-text option off the window says only that the script is open (no other editor reads its text, and the index never asks
+    // the server for it, so no answer reloads this window or offers "a new version").
+    private void PublishLiveText()
+    {
+        if (!_loaded || IsClosed || LiveScript() is not { } script) return;
+        if (!LiveTextOn)
+        {
+            _publishTimer.Stop();
+            _scripts.OpenScripts.PublishPresence(script.Kind, script.Name, script.NpcId);
+            return;
+        }
+        _scripts.OpenScripts.Publish(script.Kind, script.Name, script.NpcId, _editor.Text);
+    }
+
+    private bool LiveTextOn => _context.App.Options.Current is { Lsp: true, LspLiveText: true };
 
     private void OnDirtyChanged(object? sender, TrackedEditor editor)
     {
@@ -516,8 +563,110 @@ internal sealed partial class EditorWindow : RcWindow
 
     private void OnWindowClosed()
     {
+        _editor.Shutdown();
+        if (_editor.Usage is { } usage) UiSafe.Fire(() => CompletionUsageStore.SaveAsync(CompletionUsageStore.PathIn(_context.App.Paths), usage), "save the completion counts");
+        if (LiveScript() is { } script) _scripts.OpenScripts.Remove(script.Kind, script.Name, script.NpcId);
         _scripts.Tracker.Untrack(_tracked);
         _scripts.Unregister(this);
         if (_userClosed && _target.RecordType is { } type) _scripts.Records.Remove(SessionKey, type, _target.Name);
+    }
+
+    // ---- the script intelligence -------------------------------------------------------------------------------------------------
+
+    // The editor reads the session's classes (open windows first), its names of the game, the program's counts of completion
+    // use, and the open scripts and read classes for usages; a definition in another script opens that script's window.
+    private void WireIntelligence()
+    {
+        _editor.ClassSource = _scripts.ClassIndex;
+        _editor.Names = _scripts.GameNames;
+        _editor.Usage = CompletionUsageStore.Shared(CompletionUsageStore.PathIn(_context.App.Paths));
+        _editor.ScriptIdentity = LiveScript() is { } script ? (OpenScriptRegistry.DefinitionKindOf(script.Kind), script.Name) : (DefinitionKind.ScriptSymbol, string.Empty);
+        // The classes read from the server are searched only while the classes option is on.
+        _editor.ScriptsForUsages = () => _context.App.Options.Current is { Lsp: true, LspClasses: true }
+            ? [.. _scripts.OpenScripts.All(), .. _scripts.ClassIndex.ReadClasses()]
+            : _scripts.OpenScripts.All();
+        _editor.DefinitionRequested += UiSafe.Handler<DefinitionTarget>((_, target) => OpenDefinition(target), "go to definition");
+        _editor.NavigationStatusChanged += UiSafe.Handler<string>((_, message) => ShowNavigationStatus(message), "navigation status");
+        Listen<OptionsChangedEventArgs>(handler => _context.App.Options.Changed += handler, handler => _context.App.Options.Changed -= handler, (_, e) =>
+        {
+            if (e.Contains(OptionKeys.Lsp, OptionKeys.LspLiveText)) PublishLiveText();
+        }, "editor live text option");
+    }
+
+    // Opens the script a definition (or a place in the usages list) is in, and shows the place there when its text is in.
+    private void OpenDefinition(DefinitionTarget target)
+    {
+        if (IsClosed) return;
+        EditorTarget? editorTarget = target.Kind switch
+        {
+            DefinitionKind.Class when ClassNames.IsSafe(target.ScriptName) => new ClassTarget(target.ScriptName),
+            DefinitionKind.Weapon when ClassNames.IsSafeScriptName(target.ScriptName) => new WeaponTarget(target.ScriptName),
+            DefinitionKind.Npc when ClassNames.IsSafeScriptName(target.ScriptName) => NpcTargetOf(target.ScriptName),
+            _ => null,
+        };
+        if (editorTarget is null)
+        {
+            ShowNavigationStatus("The script of " + target.Description + " cannot be opened.");
+            return;
+        }
+        string name = _editor.WordAt(_editor.Editor.CaretOffset);
+        if (ScriptsSession.Open(_context, editorTarget) is EditorWindow window) window.Reveal(target, name);
+    }
+
+    private NpcScriptTarget? NpcTargetOf(string name)
+    {
+        IReadOnlyList<RcNpc> npcs = _context.Session.Npcs;
+        RcNpc? npc = npcs.FirstOrDefault(item => item.Name == name) ?? npcs.FirstOrDefault(item => string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase));
+        return npc is null ? null : new NpcScriptTarget(npc.Id, npc.Name);
+    }
+
+    /// <summary>Shows a place of this window's script (a definition or a use found from another editor), once the text is in.</summary>
+    /// <param name="target">The place; one without a length only opens the window.</param>
+    /// <param name="name">The name at the place, to find it again when the text changed since it was read.</param>
+    internal void Reveal(DefinitionTarget target, string name)
+    {
+        if (target.Length <= 0 || IsClosed) return;
+        _pendingReveal = (target, name ?? string.Empty);
+        if (_loaded) ApplyReveal();
+    }
+
+    // Selects the place waiting to be shown: where it was when the script was read, else the function of that name in the text
+    // now (the text changed since), else only the caret at the place.
+    private void ApplyReveal()
+    {
+        if (_pendingReveal is not { } reveal) return;
+        _pendingReveal = null;
+        string text = _editor.Text;
+        (DefinitionTarget target, string name) = reveal;
+        int offset = Math.Clamp(target.Offset, 0, text.Length);
+        int length = 0;
+        if (name.Length > 0 && target.Length == name.Length && offset + name.Length <= text.Length
+            && string.Compare(text, offset, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) == 0)
+        {
+            length = name.Length;
+        }
+        else if (name.Length > 0 && text.Length <= ScriptEditorControl.ExplicitModelCharacters
+            && ScriptModel.Build(text).Functions.FirstOrDefault(function => function.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } function)
+        {
+            offset = function.NameStart;
+            length = function.Name.Length;
+        }
+        _editor.Select(offset, length);
+        _editor.FocusText();
+    }
+
+    // A navigation message goes to the status line; an empty one clears it only when it is still the last navigation message.
+    private void ShowNavigationStatus(string message)
+    {
+        if (message.Length > 0)
+        {
+            _navigationStatus = message;
+            SetStatus(message);
+        }
+        else if (_navigationStatus.Length > 0 && _status.Text == _navigationStatus)
+        {
+            _navigationStatus = string.Empty;
+            SetStatus(string.Empty);
+        }
     }
 }

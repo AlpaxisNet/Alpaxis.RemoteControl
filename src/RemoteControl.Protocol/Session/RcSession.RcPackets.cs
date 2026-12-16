@@ -36,6 +36,10 @@ public sealed partial class RcSession
     private string _serverFlags = string.Empty;
     private string _folderConfig = string.Empty;
     private long _maxUploadFileSize;
+    private volatile RcMyRights? _myRights;
+
+    /// <inheritdoc />
+    public RcMyRights? MyRights => _myRights;
 
     /// <inheritdoc />
     public IReadOnlyList<RcPlayer> Players => _players.AsReadOnly();
@@ -96,6 +100,10 @@ public sealed partial class RcSession
                     _authenticated = true;
                     Raise(Connected);
                     _login?.TrySetResult(ConnectResult.Ok);
+                    // The server pushes changes of the account's rights only to an RC that has asked once, so ask at every login
+                    // (a reconnect is a new session and asks again). It is answered only once the login is complete, as now.
+                    Log("My rights are asked for (getmyrights).");
+                    _ = SendMyRightsRequestNow();
                 }
 
                 break;
@@ -590,6 +598,9 @@ public sealed partial class RcSession
                 case "playerflags" when parts.Count >= 3:
                     _wholePlayerFlags = (parts[2], parts.Skip(3).Where(line => line.Length > 0).ToList());
                     break;
+                case "myrights":
+                    HandleMyRightsText(parts);
+                    break;
                 case "pmserverplayers" when parts.Count >= 3:
                     Raise(PmServerPlayersReceived, new PmServerPlayersEventArgs(parts[2], string.Join('\n', parts.Skip(3))));
                     break;
@@ -609,6 +620,33 @@ public sealed partial class RcSession
         }
 
         if (!handled) Raise(ServerTextReceived, new TextEventArgs(untokenized));
+    }
+
+    /// <summary>
+    /// The answer to <c>getmyrights</c> (or the server's push after a change): <c>GraalEngine,myrights,"",lines...</c>. An answer
+    /// without lines, with too many or with a line too long is dropped with a log line and the rights known before stay. On the context.
+    /// </summary>
+    private void HandleMyRightsText(List<string> parts)
+    {
+        if (parts.Count < 4)
+        {
+            Log("A myrights answer was dropped: it has no lines.");
+            return;
+        }
+
+        RcMyRights? rights = RcMyRights.Parse(parts.GetRange(3, parts.Count - 3), out string? problem);
+        if (rights is null)
+        {
+            Log($"A myrights answer was dropped: {problem}.");
+            return;
+        }
+
+        _myRights = rights;
+
+        // Counts only: no right's name and no folder appears in the log.
+        string npcControl = rights.NpcControl switch { true => "1", false => "0", null => "unknown" };
+        Log($"My rights received: NPC-Control={npcControl}, {rights.Rights.Count} rights, {rights.FolderRights.Count} folder rows.");
+        Raise(MyRightsReceived, new MyRightsEventArgs(rights));
     }
 
     private static List<string> ParseNames(List<string> parts, bool dropAll)

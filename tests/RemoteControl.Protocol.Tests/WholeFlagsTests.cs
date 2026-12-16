@@ -15,6 +15,12 @@ public sealed class WholeFlagsTests
 {
     private static readonly string LongValue = new('x', 300);
 
+    /// <summary>
+    /// The session also sends the text <c>GraalEngine,getmyrights</c> once its login is complete (see <c>MyRightsTests</c>), so the
+    /// save is looked for among the texts sent rather than taken as the first one.
+    /// </summary>
+    private static bool IsFlagsText(ReceivedPacket packet) => !packet.Text.StartsWith("GraalEngine,getmyrights", StringComparison.Ordinal);
+
     [Fact]
     public async Task Server_flags_come_whole_from_a_server_that_answers_the_text_and_are_raised_once()
     {
@@ -76,7 +82,7 @@ public sealed class WholeFlagsTests
 
             string whole = "serverr.skills=" + LongValue;
             Assert.True(await session.UploadServerFlagsAsync("a=1\n" + whole + "\n").Within());
-            ReceivedPacket saved = await client.WaitForPacketAsync(ClientPacketId.SendText);
+            ReceivedPacket saved = await client.WaitForPacketAsync(ClientPacketId.SendText, IsFlagsText);
             Assert.Equal(new[] { "GraalEngine", "serverflags", "1", "a=1", whole }, saved.CommaText.Split('\n'));
         }
     }
@@ -111,7 +117,7 @@ public sealed class WholeFlagsTests
             Assert.True(await session.SetPlayerAttributesAsync("Bob", received).Within());
             PacketReader set = (await client.WaitForPacketAsync(ClientPacketId.PlayerPropsSetByAccount)).Reader();
             Assert.Equal("Bob", set.ReadGStringOrEmpty());
-            ReceivedPacket flags = await client.WaitForPacketAsync(ClientPacketId.SendText);
+            ReceivedPacket flags = await client.WaitForPacketAsync(ClientPacketId.SendText, IsFlagsText);
             Assert.Equal(new[] { "GraalEngine", "playerflags", "Bob", whole }, flags.CommaText.Split('\n'));
         }
     }
