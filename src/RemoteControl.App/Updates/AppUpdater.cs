@@ -68,15 +68,36 @@ internal sealed class AppUpdater(HttpClient http, string appDirectory, string up
                 if (!string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(hashed, cancellation).ConfigureAwait(false)), offer.Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The downloaded package does not match its published hash.");
             string old = Path.Combine(string.Equals(Path.GetPathRoot(Path.GetFullPath(work)), Path.GetPathRoot(Path.GetFullPath(appDirectory)), StringComparison.OrdinalIgnoreCase) ? work : appDirectory, programName + ".old");
             bool moved = File.Exists(program);
-            if (moved) File.Move(program, old, true);
-            try { File.Move(package, program, true); }
+            if (moved) await MoveAsync(program, old, cancellation).ConfigureAwait(false);
+            try { await MoveAsync(package, program, cancellation).ConfigureAwait(false); }
             catch
             {
-                if (moved) File.Move(old, program, true);
+                if (moved) await MoveAsync(old, program, CancellationToken.None).ConfigureAwait(false);
                 throw;
             }
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
         }
         finally { CleanUp(); }
+    }
+
+    /// <summary>Moves a file, trying again for up to five seconds while another process holds it (a virus scanner reads a new program file right after it is written).</summary>
+    private static async Task MoveAsync(string source, string destination, CancellationToken cancellation)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(source, destination, true);
+                return;
+            }
+            catch (IOException) when (attempt < 20)
+            {
+                await Task.Delay(250, cancellation).ConfigureAwait(false);
+            }
+            catch (UnauthorizedAccessException) when (attempt < 20)
+            {
+                await Task.Delay(250, cancellation).ConfigureAwait(false);
+            }
+        }
     }
 }
