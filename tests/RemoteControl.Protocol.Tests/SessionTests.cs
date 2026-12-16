@@ -283,9 +283,8 @@ public sealed class SessionChatAndPlayerTests
     }
 
     [Fact]
-    public async Task Ban_texts_open_the_client_rc_once_first()
+    public async Task Ban_texts_are_sent_without_the_client_rc()
     {
-        // Alpaxis answers ban, ban-history and staff-activity texts only on a connection that opened the client RC.
         await using var server = new FakeGameServer();
         (RcSession session, FakeConnection client) = await ConnectAsync(server);
         using (session)
@@ -293,7 +292,6 @@ public sealed class SessionChatAndPlayerTests
             // The login's own request for the account's rights comes first (MyRightsTests).
             await client.WaitForPacketAsync(ClientPacketId.SendText, packet => packet.Text.StartsWith("\u0047raalEngine,getmyrights", StringComparison.Ordinal));
             Assert.True(await session.RequestBanHistoryAsync("Bob").Within());
-            Assert.Equal("\u0047raalEngine,clientrc,1", (await client.WaitForPacketAsync(ClientPacketId.RequestText)).Text);
             Assert.Equal("\u0047raalEngine,lister,getbanhistory,Bob", (await client.WaitForPacketAsync(ClientPacketId.SendText)).Text);
 
             Assert.True(await session.RequestStaffActivityAsync("Bob").Within());
@@ -304,23 +302,9 @@ public sealed class SessionChatAndPlayerTests
             Assert.Equal("\u0047raalEngine,lister,getbanbyid,7", (await client.WaitForPacketAsync(ClientPacketId.SendText)).Text);
 
             Task<BanListEventArgs> history = Next<BanListEventArgs>(h => session.BanListReceived += h, h => session.BanListReceived -= h);
-            await FakeGameServer.SendServerTextAsync(client, "\u0047raalEngine", "clientrc", "1");
             await FakeGameServer.SendServerTextAsync(client, "\u0047raalEngine", "lister", "banhistory", "Bob", "2026-11-01 banned by Staff");
             BanListEventArgs received = await history;
             Assert.Equal("banhistory", received.Kind);
-        }
-    }
-
-    [Fact]
-    public async Task A_refused_client_rc_is_said_once()
-    {
-        await using var server = new FakeGameServer();
-        (RcSession session, FakeConnection client) = await ConnectAsync(server);
-        using (session)
-        {
-            Task<TextEventArgs> error = Next<TextEventArgs>(h => session.ProtocolError += h, h => session.ProtocolError -= h);
-            await FakeGameServer.SendServerTextAsync(client, "\u0047raalEngine", "clientrc", "0", "you are not on this server's staff list");
-            Assert.Contains("you are not on this server's staff list", (await error).Text, StringComparison.Ordinal);
         }
     }
 

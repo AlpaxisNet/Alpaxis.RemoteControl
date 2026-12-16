@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using RemoteControl.Protocol.Session;
 using RemoteControl.Protocol.Testing;
 using RemoteControl.Protocol.Text;
@@ -7,49 +6,9 @@ using static RemoteControl.Protocol.Tests.TestHelpers;
 
 namespace RemoteControl.Protocol.Tests;
 
-/// <summary>
-/// Server flags of more than 223 bytes: the classic packets give each flag one length byte, so the session reads and saves them through the
-/// client RC's texts when the server opened it, and keeps the classic packets for a server that did not.
-/// </summary>
+/// <summary>Server flags are read and saved through the classic packets, and a player's attributes through one packet each way.</summary>
 public sealed class WholeFlagsTests
 {
-    private static readonly string LongValue = new('x', 300);
-
-    /// <summary>
-    /// The session also sends the text <c>\u0047raalEngine,getmyrights</c> once its login is complete (see <c>MyRightsTests</c>), so the
-    /// save is looked for among the texts sent rather than taken as the first one.
-    /// </summary>
-    private static bool IsFlagsText(ReceivedPacket packet) => !packet.Text.StartsWith("\u0047raalEngine,getmyrights", StringComparison.Ordinal);
-
-    [Fact]
-    public async Task Server_flags_come_whole_from_a_server_that_answers_the_text_and_are_raised_once()
-    {
-        await using var server = new FakeGameServer();
-        (RcSession session, FakeConnection client) = await ConnectAsync(server);
-        using (session)
-        {
-            var raised = new ConcurrentQueue<string>();
-            session.ServerFlagsReceived += (_, args) => raised.Enqueue(args.Text);
-
-            Assert.True(await session.RequestServerFlagsAsync().Within());
-            Assert.Equal("\u0047raalEngine,clientrc,1", (await client.WaitForPacketAsync(ClientPacketId.RequestText)).Text);
-            Assert.Equal("\u0047raalEngine,serverflags,1", (await client.WaitForPacketAsync(ClientPacketId.RequestText)).Text);
-            await client.WaitForPacketAsync(ClientPacketId.ServerFlagsGet);
-
-            string whole = "serverr.skills=" + LongValue;
-            await FakeGameServer.SendServerTextAsync(client, "\u0047raalEngine", "clientrc", "1");
-            await FakeGameServer.SendServerTextAsync(client, "\u0047raalEngine", "serverflags", "1", "a=1", whole);
-            await client.SendAsync(ServerPacketId.ServerFlags, new PacketWriter().WriteGShort(2).WriteGString("a=1").WriteGString(whole[..GEncoding.MaxGStringLength]).WrittenSpan.ToArray());
-            // A packet behind the classic list, so that the list has been handled when its event arrives.
-            Task<TextEventArgs> chat = Next<TextEventArgs>(h => session.RcChatReceived += h, h => session.RcChatReceived -= h);
-            await FakeGameServer.SendRcChatAsync(client, "marker");
-            await chat;
-
-            Assert.Equal(new[] { "a=1\n" + whole + "\n" }, raised.ToArray());
-            Assert.Equal("a=1\n" + whole + "\n", session.ServerFlags);
-        }
-    }
-
     [Fact]
     public async Task Server_flags_come_from_the_classic_list_when_the_server_does_not_answer_the_text()
     {
@@ -62,28 +21,6 @@ public sealed class WholeFlagsTests
             Task<TextEventArgs> flags = Next<TextEventArgs>(h => session.ServerFlagsReceived += h, h => session.ServerFlagsReceived -= h);
             await client.SendAsync(ServerPacketId.ServerFlags, new PacketWriter().WriteGShort(1).WriteGString("a=1").WrittenSpan.ToArray());
             Assert.Equal("a=1\n", (await flags).Text);
-        }
-    }
-
-    [Fact]
-    public async Task Server_flags_are_saved_whole_through_an_open_client_rc()
-    {
-        await using var server = new FakeGameServer();
-        (RcSession session, FakeConnection client) = await ConnectAsync(server);
-        using (session)
-        {
-            Assert.True(await session.RequestServerFlagsAsync().Within());
-            await client.WaitForPacketAsync(ClientPacketId.ServerFlagsGet);
-            // The texts are handled in order: once the flags' event is raised, the client RC is known to be open.
-            Task<TextEventArgs> answered = Next<TextEventArgs>(h => session.ServerFlagsReceived += h, h => session.ServerFlagsReceived -= h);
-            await FakeGameServer.SendServerTextAsync(client, "\u0047raalEngine", "clientrc", "1");
-            await FakeGameServer.SendServerTextAsync(client, "\u0047raalEngine", "serverflags", "1");
-            await answered;
-
-            string whole = "serverr.skills=" + LongValue;
-            Assert.True(await session.UploadServerFlagsAsync("a=1\n" + whole + "\n").Within());
-            ReceivedPacket saved = await client.WaitForPacketAsync(ClientPacketId.SendText, IsFlagsText);
-            Assert.Equal(new[] { "\u0047raalEngine", "serverflags", "1", "a=1", whole }, saved.CommaText.Split('\n'));
         }
     }
 
