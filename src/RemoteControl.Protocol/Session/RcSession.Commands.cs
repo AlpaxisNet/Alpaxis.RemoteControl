@@ -40,32 +40,6 @@ public sealed partial class RcSession
         return SendRcNow(packet, writer => writer.WriteText(text));
     }
 
-    /// <summary>
-    /// Opens the server's "client RC" once per connection: the <c>clientrc</c> request (<c>requesttext("clientrc", 1)</c>) the in-game RC
-    /// sends. An Alpaxis game server from before 2026-11-19 answers the texts of the ban window and of the player menu
-    /// (<c>getban</c>, <c>getbanbyid</c>, <c>setban</c>, <c>getbanhistory</c>, <c>getstaffactivity</c>, <c>bantypes</c>) only on a
-    /// connection that opened it, and drops them without a word otherwise, which left Ban History, Staff Activity and Edit Access
-    /// doing nothing; it checks the same staff list, address and rights as the RC login, and tells the other staff "New RC: … (in the
-    /// client)", which is why this is sent right before the first of those texts and not at login. A newer Alpaxis server answers
-    /// the texts to an RC program whose login is complete in any case and announces nothing, so there the request only costs its
-    /// answer; it is kept for the servers that were not updated. A server without the request ignores it. On the context.
-    /// </summary>
-    /// <returns>Whether it was sent (true when it was sent before).</returns>
-    private Task<bool> OpenClientRcNow()
-    {
-        if (_clientRcRequested) return Task.FromResult(true);
-        _clientRcRequested = true;
-        return SendRcNow(ClientPacketId.RequestText, writer => writer.WriteText(Tokenized("\u0047raalEngine", "clientrc", "1")));
-    }
-
-    /// <summary>Sends a ban text after <see cref="OpenClientRcNow"/>, both queued in order. On the context.</summary>
-    private async Task<bool> SendBanTextNow(Func<Task<bool>> send)
-    {
-        Task<bool> open = OpenClientRcNow();
-        Task<bool> sent = send();
-        return await open.ConfigureAwait(false) & await sent.ConfigureAwait(false);
-    }
-
     private Task<bool> SendWithPending<T>(PendingRequests<T> pending, T item, Func<Task<bool>> send) => Run(async () =>
     {
         object entry = pending.Add(item);
@@ -152,44 +126,13 @@ public sealed partial class RcSession
         writer.WriteGString(account).WriteGInt5((uint)rights.Rights).WriteGString(rights.IpRange).WriteGShortString(CommaText.Tokenize(rights.Folders)));
 
     /// <inheritdoc />
-    public Task<bool> RequestPlayerAttributesAsync(string account) => Run(async () =>
-    {
-        await RequestWholePlayerFlagsNow(account).ConfigureAwait(false);
-        return await SendRcNow(ClientPacketId.PlayerPropsGetByAccount, writer => writer.WriteGString(account).WriteGByte(0)).ConfigureAwait(false);
-    }, false);
+    public Task<bool> RequestPlayerAttributesAsync(string account) => SendRc(ClientPacketId.PlayerPropsGetByAccount, writer => writer.WriteGString(account).WriteGByte(0));
 
     /// <inheritdoc />
-    public Task<bool> RequestPlayerAttributesAsync(int playerId) => Run(async () =>
-    {
-        if (_players.FirstOrDefault(player => player.Id == playerId) is { } known) await RequestWholePlayerFlagsNow(known.Account).ConfigureAwait(false);
-        return await SendRcNow(ClientPacketId.PlayerPropsGetById, writer => writer.WriteGShort(Math.Min(playerId, GEncoding.MaxGShort))).ConfigureAwait(false);
-    }, false);
+    public Task<bool> RequestPlayerAttributesAsync(int playerId) => SendRc(ClientPacketId.PlayerPropsGetById, writer => writer.WriteGShort(Math.Min(playerId, GEncoding.MaxGShort)));
 
     /// <inheritdoc />
-    public Task<bool> SetPlayerAttributesAsync(string account, PlayerAttributes attributes) => Run(async () =>
-    {
-        if (!_clientRcOpen)
-            return await SendRcNow(ClientPacketId.PlayerPropsSetByAccount, writer => writer.WriteBytes(attributes.EncodeForUpload(account))).ConfigureAwait(false);
-
-        // The attributes packet gives each flag one length byte: long flags go in it cut (the server keeps a flag whose cut comes back
-        // unchanged), and the client RC's text right behind it sets every flag whole.
-        bool set = await SendRcNow(ClientPacketId.PlayerPropsSetByAccount, writer => writer.WriteBytes(attributes.EncodeForUpload(account, cutLongFlags: true))).ConfigureAwait(false);
-        bool flags = set && await SendRcNow(ClientPacketId.SendText, writer => writer.WriteText(Tokenized(["\u0047raalEngine", "playerflags", account, .. attributes.Flags]))).ConfigureAwait(false);
-        return set && flags;
-    }, false);
-
-    /// <summary>
-    /// Asks for a player's whole flags right before the attributes packet that gives them cut: the client RC's <c>playerflags</c>
-    /// text (the client RC is opened first, once per connection). A server that answers it sends the text first, and
-    /// <see cref="HandlePlayerAttributes"/> takes the flags from it; one that does not leaves the attributes as they come. On the
-    /// context.
-    /// </summary>
-    private async Task RequestWholePlayerFlagsNow(string account)
-    {
-        if (account.Length == 0) return;
-        await OpenClientRcNow().ConfigureAwait(false);
-        await SendRcNow(ClientPacketId.RequestText, writer => writer.WriteText(Tokenized("\u0047raalEngine", "playerflags", account))).ConfigureAwait(false);
-    }
+    public Task<bool> SetPlayerAttributesAsync(string account, PlayerAttributes attributes) => SendRc(ClientPacketId.PlayerPropsSetByAccount, writer => writer.WriteBytes(attributes.EncodeForUpload(account)));
 
     /// <inheritdoc />
     public Task<bool> ResetPlayerAsync(string account) => SendRc(ClientPacketId.PlayerPropsReset, writer => writer.WriteText(OneLine(account)));
@@ -244,9 +187,9 @@ public sealed partial class RcSession
 
     /// <inheritdoc />
     public Task<bool> RequestNewPlayerBanAsync(string account, int playerId = -1) =>
-        SendWithPending(_pendingBanAccounts, account ?? string.Empty, () => SendBanTextNow(() => playerId >= 0
+        SendWithPending(_pendingBanAccounts, account ?? string.Empty, () => playerId >= 0
             ? SendListerTextNow("getbanbyid", playerId.ToString(CultureInfo.InvariantCulture), ClientPacketId.SendText)
-            : SendListerTextNow("getban", account, ClientPacketId.SendText)));
+            : SendListerTextNow("getban", account, ClientPacketId.SendText));
 
     /// <inheritdoc />
     public Task<bool> RequestLegacyPlayerBanAsync(string account) =>
@@ -256,7 +199,7 @@ public sealed partial class RcSession
     public Task<bool> RequestPlayerBanByAccountAsync(string account) => RequestNewPlayerBanAsync(account, -1);
 
     /// <inheritdoc />
-    public Task<bool> RequestBanTypesAsync() => Run(() => SendBanTextNow(() => SendListerTextNow("bantypes", null, ClientPacketId.RequestText)), false);
+    public Task<bool> RequestBanTypesAsync() => Run(() => SendListerTextNow("bantypes", null, ClientPacketId.RequestText), false);
 
     /// <summary>Sends <c>\u0047raalEngine,getmyrights,""</c> as a <c>sendtext</c> (the server reads it only there). On the context.</summary>
     private Task<bool> SendMyRightsRequestNow() =>
@@ -273,14 +216,14 @@ public sealed partial class RcSession
     }, false);
 
     /// <inheritdoc />
-    public Task<bool> RequestBanHistoryAsync(string account) => Run(() => SendBanTextNow(() => SendListerTextNow("getbanhistory", account, ClientPacketId.SendText)), false);
+    public Task<bool> RequestBanHistoryAsync(string account) => Run(() => SendListerTextNow("getbanhistory", account, ClientPacketId.SendText), false);
 
     /// <inheritdoc />
-    public Task<bool> RequestStaffActivityAsync(string account) => Run(() => SendBanTextNow(() => SendListerTextNow("getstaffactivity", account, ClientPacketId.SendText)), false);
+    public Task<bool> RequestStaffActivityAsync(string account) => Run(() => SendListerTextNow("getstaffactivity", account, ClientPacketId.SendText), false);
 
     /// <inheritdoc />
     public Task<bool> SetBanAsync(string target, string world, bool banned, string banType, string releaseTime, string reason) =>
-        Run(() => SendBanTextNow(() => SendRcNow(ClientPacketId.SendText, writer => writer.WriteText(CommaText.Tokenize(BanText.SetBanFields(target, world, banned, banType, releaseTime, reason))))), false);
+        Run(() => SendRcNow(ClientPacketId.SendText, writer => writer.WriteText(CommaText.Tokenize(BanText.SetBanFields(target, world, banned, banType, releaseTime, reason)))), false);
 
     /// <inheritdoc />
     public Task<bool> SetLegacyPlayerBanAsync(string account, bool banned, string reason) => SendRc(ClientPacketId.PlayerBanSet, writer =>
@@ -299,35 +242,16 @@ public sealed partial class RcSession
     public Task<bool> UploadServerOptionsAsync(string content) => SendRc(ClientPacketId.ServerOptionsSet, writer => writer.WriteText(CommaText.Tokenize(content)));
 
     /// <inheritdoc />
-    /// <remarks>
-    /// The classic list gives each flag one length byte, so a flag of more than 223 bytes comes cut. The whole flags are asked for
-    /// first, with the client RC's <c>serverflags</c> text (the client RC is opened first, once per connection): a server that answers
-    /// it sends the whole text first, which is raised, and the cut list behind it is dropped; one that does not sends only the list.
-    /// </remarks>
-    public Task<bool> RequestServerFlagsAsync() => Run(async () =>
-    {
-        await OpenClientRcNow().ConfigureAwait(false);
-        await SendRcNow(ClientPacketId.RequestText, writer => writer.WriteText(Tokenized("\u0047raalEngine", "serverflags", "1"))).ConfigureAwait(false);
-        return await SendRcNow(ClientPacketId.ServerFlagsGet).ConfigureAwait(false);
-    }, false);
+    public Task<bool> RequestServerFlagsAsync() => SendRc(ClientPacketId.ServerFlagsGet);
 
     /// <inheritdoc />
-    /// <remarks>Through the client RC's <c>serverflags</c> text when the server opened it (flags of any length), else the classic list.</remarks>
-    public Task<bool> UploadServerFlagsAsync(string content)
+    public Task<bool> UploadServerFlagsAsync(string content) => SendRc(ClientPacketId.ServerFlagsSet, writer =>
     {
-        List<string> flags = SplitParts((content ?? string.Empty).Replace("\r", string.Empty, StringComparison.Ordinal))
-            .Where(line => line.Trim().Length > 0).ToList();
-        return Run(() =>
-        {
-            if (_clientRcOpen) return SendRcNow(ClientPacketId.SendText, writer => writer.WriteText(Tokenized(["\u0047raalEngine", "serverflags", "1", .. flags])));
-            return SendRcNow(ClientPacketId.ServerFlagsSet, writer =>
-            {
-                if (flags.Count > GEncoding.MaxGShort) throw new PacketTooLongException("Too many server flags.");
-                writer.WriteGShort(flags.Count);
-                foreach (string flag in flags) writer.WriteGString(flag);
-            });
-        }, false);
-    }
+        List<string> flags = SplitParts((content ?? string.Empty).Replace("\r", string.Empty, StringComparison.Ordinal)).Where(line => line.Trim().Length > 0).ToList();
+        if (flags.Count > GEncoding.MaxGShort) throw new PacketTooLongException("Too many server flags.");
+        writer.WriteGShort(flags.Count);
+        foreach (string flag in flags) writer.WriteGString(flag);
+    });
 
     /// <inheritdoc />
     public Task<bool> RequestFolderConfigAsync() => SendRc(ClientPacketId.FolderConfigGet);
