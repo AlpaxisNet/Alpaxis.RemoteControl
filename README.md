@@ -21,7 +21,7 @@ Alpaxis list server built in, and any other network one setting away.
 
 ## What it is
 
-Remote Control (RC) is the staff tool of GS2 game servers. This one is a complete rewrite in C# of
+Remote Control (RC) is the staff tool of game servers. This one is a complete rewrite in C# of
 [GScript.RemoteControl](https://github.com/MorenoLand/GScript.RemoteControl) and
 [GScript.RClib](https://github.com/MorenoLand/GScript.RClib): the same windows, options and files, on .NET 11 and Avalonia.
 
