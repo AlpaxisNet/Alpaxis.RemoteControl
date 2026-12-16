@@ -523,7 +523,8 @@ public sealed class ReceiverResolverTests
         Assert.Equal(ReceiverKind.None, receiver?.Kind);
         Assert.Equal(ReceiverKind.Joined, joined?.Kind);
         Assert.True(joined!.JoinedClasses.Count <= 64);
-        Assert.True(watch.ElapsedMilliseconds < 3000, $"took {watch.ElapsedMilliseconds} ms");
+        // A bound against a quadratic search back through 20,000 statements, not a speed measure: 10 s so that a slow, busy CI runner does not fail it.
+        Assert.True(watch.ElapsedMilliseconds < 10_000, $"took {watch.ElapsedMilliseconds} ms");
     }
 
     [Fact]

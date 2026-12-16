@@ -547,11 +547,17 @@ public sealed class ScriptModelMembersTests
 
         string script = text.ToString();
         Assert.False(EditorLimits.IsLargeContent(script));
+
+        // This guards against a quadratic or worse blow-up on a text just under the large-content limit, not against a
+        // slow machine: building the model takes about 0.3 s on a developer machine, a blow-up takes minutes. The bound is
+        // 10 s because a shared CI runner under load was seen taking 2 s, and the warm-up keeps the one-time JIT cost
+        // of the first build out of the measurement.
+        ScriptModel.Build("function warm() { temp.x = 1; }");
         var watch = Stopwatch.StartNew();
         ScriptModel model = ScriptModel.Build(script);
         watch.Stop();
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"took {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
         Assert.Equal("number", model.TypeOfParameter("p", script.IndexOf("temp.x", StringComparison.Ordinal)));
         Assert.Equal(500, model.MembersVisibleAt("player", 0).Count);
         Assert.Equal(16, model.MembersVisibleAt("this", script.Length).Count(m => m.Dynamic));
@@ -591,11 +597,14 @@ public sealed class ScriptModelMembersTests
     [MemberData(nameof(HostileTexts))]
     public void Hostile_texts_are_bounded(string text)
     {
+        // A bound against runaway work (these texts are built to make unbounded code run for minutes or forever), kept
+        // at 10 s so that a slow, busy CI runner does not fail it; the warm-up keeps the first build's JIT cost out.
+        ScriptModel.Build("function warm() { temp.x = 1; }");
         var watch = Stopwatch.StartNew();
         ScriptModel model = ScriptModel.Build(text);
         watch.Stop();
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"took {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"took {watch.Elapsed}");
         Assert.True(model.Members.Count <= 65_536);
         Assert.All(model.Members, m => Assert.True(m.Values.Count <= 128 && m.Values.All(v => v.Length <= 512)));
     }

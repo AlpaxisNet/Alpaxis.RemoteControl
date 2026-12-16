@@ -484,7 +484,8 @@ public sealed class ClassWalkTests
 
         Assert.Equal(128, functions.Count);
         Assert.Equal(128, functions.Select(f => f.ClassName + "." + f.Function.Name).Distinct().Count());
-        Assert.True(watch.ElapsedMilliseconds < 2000, $"took {watch.ElapsedMilliseconds} ms");
+        // A bound against an exponential walk of the 64 classes, not a speed measure: 10 s so that a slow, busy CI runner does not fail it.
+        Assert.True(watch.ElapsedMilliseconds < 10_000, $"took {watch.ElapsedMilliseconds} ms");
     }
 
     [Fact]

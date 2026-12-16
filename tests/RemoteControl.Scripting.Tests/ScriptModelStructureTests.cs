@@ -447,7 +447,8 @@ public sealed class ScriptModelStructureTests
         ScriptModel model = ScriptModel.Build(source);
         watch.Stop();
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"built in {watch.Elapsed}");
+        // A bound against a quadratic blow-up, not a speed measure: 10 s so that a slow, busy CI runner does not fail it.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"built in {watch.Elapsed}");
         Assert.NotEmpty(model.Functions);
         Assert.Equal(4096, model.Scopes.Count);
     }
