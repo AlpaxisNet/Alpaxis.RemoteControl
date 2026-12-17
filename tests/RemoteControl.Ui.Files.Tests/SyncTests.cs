@@ -132,13 +132,13 @@ public sealed class SyncTests
 
     /// <summary>
     /// The user's report: "the File Browser button stopped working after I turned Sync on". The cause is not the modern file browser: with sync
-    /// on, a server whose saved settings have file sync and auto-start makes the engine run at once, and while it runs the file browser is refused
-    /// (the C++ <c>isFileSyncActive()</c>, <c>syncFiles &amp;&amp; (enabled || oneShotActive)</c>).
+    /// on, a server whose saved settings have file sync and auto-start makes the engine run at once, and the file browser used to be refused
+    /// meanwhile (the C++ <c>isFileSyncActive()</c>). The window and the synchroniser now have a view of the server's file browser each.
     /// </summary>
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_running_file_sync_refuses_the_file_browser_with_an_explanation(bool modern)
+    public async Task A_running_file_sync_does_not_keep_the_file_browser_out(bool modern)
     {
         using Fixture f = WithSync();
         f.Test.Environment.SetOptions(o => o with { ModernFileBrowser = modern });
@@ -152,10 +152,9 @@ public sealed class SyncTests
         engine.Start();
         await TestUi.WaitUntilAsync(() => status.IsFileSyncActive, what: "the file sync to run");
 
-        Assert.Null(f.Context.OpenTool(ToolIds.FileBrowser));
-        RcDialog dialog = TestUi.FindDialog();
-        Assert.Contains("not available while files are being synchronized", dialog.Message);
-        dialog.Accept();
+        // The window has its own view of the server's file browser, so it opens and the sync goes on.
+        Assert.IsType<FileBrowserWindow>(f.Context.OpenTool(ToolIds.FileBrowser));
+        Assert.True(status.IsFileSyncActive);
 
         engine.Stop();
         await TestUi.WaitUntilAsync(() => !status.IsFileSyncActive, what: "the file sync to stop");

@@ -7,7 +7,7 @@ public static class FilesFeature
 {
     /// <summary>
     /// Registers the group's tools: <see cref="ToolIds.FileBrowser"/> (argument: a folder to go to, as a <see cref="string"/>, or
-    /// null; refused with a message while files are being synchronised), <see cref="ToolIds.Sync"/>, <see cref="ToolIds.ServerBackup"/> and
+    /// null), <see cref="ToolIds.Sync"/>, <see cref="ToolIds.ServerBackup"/> and
     /// <see cref="ToolIds.ImportMissing"/>.
     /// </summary>
     /// <param name="tools">The program's tool registry.</param>

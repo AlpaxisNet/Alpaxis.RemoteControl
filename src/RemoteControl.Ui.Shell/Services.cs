@@ -93,7 +93,7 @@ public interface ISyncStatus
     /// <summary>The progress shown in the main window's title (0 to 100), or null when sync is off.</summary>
     int? Percent { get; }
 
-    /// <summary>Whether files are being synchronised: the file browser is not opened meanwhile.</summary>
+    /// <summary>Whether files are being synchronised: the server backup and Import Missing do not start meanwhile (the file browser does).</summary>
     bool IsFileSyncActive { get; }
 
     /// <summary>Raised when one of the two changed.</summary>

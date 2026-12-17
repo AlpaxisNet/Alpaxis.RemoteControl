@@ -68,19 +68,16 @@ internal sealed class FilesSession : ISyncStatus
         return s_sessions.GetValue(context, created => new FilesSession(created));
     }
 
-    /// <summary>Shows the file browser, unless files are being synchronised (then says why and shows nothing).</summary>
+    /// <summary>
+    /// Shows the file browser, also while files are being synchronised: the window and the synchroniser each have their own view of
+    /// the server's file browser (<see cref="IRcSession.FileBrowser"/> and <see cref="IRcSession.SyncFileBrowser"/>), and a reply goes to
+    /// the view that asked for it.
+    /// </summary>
     /// <param name="folder">A folder to go to, or null.</param>
     /// <returns>The window, or null.</returns>
     public Window? ShowFileBrowser(string? folder)
     {
         if (_ended) return null;
-        if ((Context.Services.Get<ISyncStatus>() ?? this).IsFileSyncActive)
-        {
-            Window? owner = Context.Services.Get<ISessionChat>()?.Window;
-            UiSafe.Fire(() => Dialogs.ShowMessageAsync("File Browser", "The file browser is not available while files are being synchronized. Press Stop in the Sync & Git window (Sync button), or turn off \"File sync\" there so it does not start again by itself.", owner), "Files.Refused");
-            return null;
-        }
-
         Window? window = Context.Windows.ShowSingle(ToolIds.FileBrowser, () => new FileBrowserWindow(Context));
         if (window is FileBrowserWindow browser && !string.IsNullOrWhiteSpace(folder)) browser.NavigateTo(folder);
         return window;

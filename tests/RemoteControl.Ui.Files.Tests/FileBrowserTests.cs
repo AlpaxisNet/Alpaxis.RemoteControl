@@ -566,16 +566,14 @@ public sealed class FileBrowserTests
     }
 
     [AvaloniaFact]
-    public void The_tool_refuses_during_a_file_sync()
+    public void The_tool_opens_during_a_file_sync()
     {
+        // The window and the synchroniser have a view of the server's file browser each, so one no longer keeps the other out.
         using var f = new Fixture();
         var status = new FakeSyncStatus { IsFileSyncActive = true };
         using IDisposable provided = f.Context.Services.Provide<ISyncStatus>(status);
-        Assert.Null(f.Context.OpenTool(ToolIds.FileBrowser));
-        RcDialog dialog = TestUi.FindDialog();
-        Assert.Contains("not available while files are being synchronized", dialog.Message);
-        dialog.Accept();
-        Assert.DoesNotContain(f.Context.Windows.All, window => window is FileBrowserWindow);
+        Assert.IsType<FileBrowserWindow>(f.Context.OpenTool(ToolIds.FileBrowser));
+        Assert.Contains(f.Context.Windows.All, window => window is FileBrowserWindow);
     }
 
     [AvaloniaFact]
