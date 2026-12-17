@@ -619,6 +619,19 @@ public sealed class Gs2DiagnosticsTests
     }
 
     [Fact]
+    public void Enum_members_with_values_are_not_implicit_variables()
+    {
+        const string inside = "enum SEASON {\n  WINTER = \"winter\",\n  SUMMER = \"summer\",\n  SPRING = \"spring\"\n}\n\nconst CURRENT_SEASON = SEASON.WINTER;\nenum Level { LOW = 1, HIGH = 2 }\nenum { ANON = 3 }\n";
+        Assert.DoesNotContain(Gs2Diagnostics.Analyze(inside), d => d.Message.StartsWith("Likely implicit variable", StringComparison.Ordinal));
+
+        // Outside the braces a bare assignment is still reported, also right after an enum and in an enum not closed yet.
+        const string outside = "enum E { A = 1 }\nfunction f() { spring = 2; }\nenum Open { B = 1,";
+        IReadOnlyList<Diagnostic> diagnostics = Gs2Diagnostics.Analyze(outside);
+        Assert.Contains(diagnostics, d => d.Message == "Likely implicit variable 'spring'; declare it if local");
+        Assert.DoesNotContain(diagnostics, d => d.Message.Contains("'A'", StringComparison.Ordinal) || d.Message.Contains("'B'", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void The_join_note_gives_way_to_the_reference_checks()
     {
         const string text = "join(\"system_tileset\");\n";

@@ -154,6 +154,7 @@ public static class Gs2Diagnostics
         private int[]? nextClose;
         private int[]? nextSingleAssignment;
         private List<(int Start, int End)>? withBodies;
+        private List<(int Start, int End)>? enumBodies;
 
         public Heuristics(string source, IReadOnlyList<ApiFunctionSignature> apiFunctions, bool reportUnknownFunctions, bool joinNotes, DiagnosticSink sink)
         {
@@ -334,7 +335,8 @@ public static class Gs2Diagnostics
                 string spelling = TextOf(identifier);
 
                 // Inside "with (object) { }" a bare name that is assigned is a member of the object, never an implicit local.
-                if (!variables.Contains(spelling.ToLowerInvariant()) && !IsDeclarationPrefix(start) && !InWithBody(start))
+                // A member of an enum (SPRING = "spring") is declared by the enum, never an implicit local.
+                if (!variables.Contains(spelling.ToLowerInvariant()) && !IsDeclarationPrefix(start) && !InWithBody(start) && !InEnumBody(start))
                 {
                     sink.Add(DiagnosticSeverity.Info, start, identifier.End, "Likely implicit variable '" + spelling + "'; declare it if local");
                 }
@@ -402,6 +404,49 @@ public static class Gs2Diagnostics
                 if (withBodies[middle].End <= position) low = middle + 1; else high = middle;
             }
             return low < withBodies.Count && withBodies[low].Start < position;
+        }
+
+        /// <summary>Whether a position is inside the braces of an <c>enum Name { A, B = 2 }</c> (a body not closed reaches the end).</summary>
+        private bool InEnumBody(int position)
+        {
+            enumBodies ??= EnumBodies();
+            foreach ((int start, int end) in enumBodies)
+            {
+                if (position > start && position < end) return true;
+            }
+            return false;
+        }
+
+        /// <summary>The braces of the <c>enum</c> declarations of the masked text, in order.</summary>
+        private List<(int Start, int End)> EnumBodies()
+        {
+            var bodies = new List<(int Start, int End)>();
+            foreach (Identifier identifier in identifiers)
+            {
+                if (!IdentifierIs(identifier, "enum")) continue;
+                int position = identifier.End;
+                if (position >= masked.Length || !TextHelpers.IsCSpace(masked[position])) continue;
+                SkipWhitespace(ref position);
+                if (position < masked.Length && IdentifierCharacter(masked[position]))
+                {
+                    while (position < masked.Length && IdentifierCharacter(masked[position])) ++position;
+                    SkipWhitespace(ref position);
+                }
+                if (position >= masked.Length || masked[position] != '{') continue;
+                int depth = 0;
+                int end = masked.Length;
+                for (int index = position; index < masked.Length; ++index)
+                {
+                    if (masked[index] == '{') ++depth;
+                    else if (masked[index] == '}' && --depth == 0)
+                    {
+                        end = index;
+                        break;
+                    }
+                }
+                bodies.Add((position, end));
+            }
+            return bodies;
         }
 
         /// <summary>The bodies of the <c>with</c> statements of the masked text, merged into ranges that do not overlap, in order.</summary>
