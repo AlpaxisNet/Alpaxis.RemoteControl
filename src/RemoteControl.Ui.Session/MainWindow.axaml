@@ -8,6 +8,45 @@
   <common:RcWindow.Styles>
     <Style Selector="TabControl#ChatTabs">
       <Setter Property="Padding" Value="0" />
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate>
+          <StackPanel Orientation="Horizontal" />
+        </ItemsPanelTemplate>
+      </Setter>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{TemplateBinding CornerRadius}" Background="{TemplateBinding Background}">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top">
+                <RepeatButton Name="PART_TabsRight" Classes="tabscroll" DockPanel.Dock="Right" Content="›" IsVisible="False" />
+                <RepeatButton Name="PART_TabsLeft" Classes="tabscroll" DockPanel.Dock="Right" Content="‹" IsVisible="False" />
+                <ScrollViewer Name="PART_TabsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                  <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                </ScrollViewer>
+              </DockPanel>
+              <ContentPresenter Name="PART_SelectedContentHost" Margin="{TemplateBinding Padding}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                Content="{TemplateBinding SelectedContent}" ContentTemplate="{TemplateBinding SelectedContentTemplate}" />
+            </DockPanel>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="TabControl#ChatTabs RepeatButton.tabscroll">
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="1,0,0,0" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource RcLabelBackBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource RcLabelBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RcBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1,1,1,0" />
+      <Setter Property="CornerRadius" Value="3,3,0,0" />
     </Style>
     <Style Selector="TabControl#ChatTabs /template/ ItemsPresenter#PART_ItemsPresenter">
       <Setter Property="Margin" Value="2,0,0,0" />

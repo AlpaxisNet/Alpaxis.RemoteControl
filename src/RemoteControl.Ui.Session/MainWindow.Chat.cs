@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using AvaloniaEdit.Search;
 using RemoteControl.Core;
@@ -90,6 +93,32 @@ internal sealed partial class MainWindow
         _main = AddTab(MainTabName, ChatTabKind.Main, closable: false);
         _main.View!.AlwaysScrollToEnd = true;
         ChatTabs.SelectedIndex = 0;
+        ChatTabs.TemplateApplied += UiSafe.Handler<TemplateAppliedEventArgs>((_, e) => HookTabScroll(e.NameScope), "MainWindow.TabScroll");
+        ChatTabs.SelectionChanged += UiSafe.Handler<SelectionChangedEventArgs>((_, _) => (ChatTabs.SelectedItem as Control)?.BringIntoView(), "MainWindow.TabShown");
+    }
+
+    private void HookTabScroll(INameScope scope)
+    {
+        if (scope.Find<ScrollViewer>("PART_TabsScroll") is not { } scroll || scope.Find<RepeatButton>("PART_TabsLeft") is not { } left || scope.Find<RepeatButton>("PART_TabsRight") is not { } right) return;
+        void Refresh()
+        {
+            double end = scroll.Extent.Width - scroll.Viewport.Width;
+            left.IsVisible = right.IsVisible = end > 0.5;
+            left.IsEnabled = scroll.Offset.X > 0.5;
+            right.IsEnabled = scroll.Offset.X < end - 0.5;
+        }
+        scroll.ScrollChanged += UiSafe.Handler<ScrollChangedEventArgs>((_, _) => Refresh(), "MainWindow.TabScrollChanged");
+        left.Click += UiSafe.Handler<RoutedEventArgs>((_, _) => StepTabs(scroll, -1), "MainWindow.TabsLeft");
+        right.Click += UiSafe.Handler<RoutedEventArgs>((_, _) => StepTabs(scroll, 1), "MainWindow.TabsRight");
+        Refresh();
+    }
+
+    private void StepTabs(ScrollViewer scroll, int direction)
+    {
+        double offset = scroll.Offset.X;
+        IEnumerable<double> edges = ChatTabs.Items.OfType<Control>().Select(item => item.TranslatePoint(default, (Visual)scroll.Content!)?.X ?? 0);
+        double target = direction > 0 ? edges.Where(x => x > offset + 0.5).DefaultIfEmpty(scroll.Extent.Width).Min() : edges.Where(x => x < offset - 0.5).DefaultIfEmpty(0).Max();
+        scroll.Offset = scroll.Offset.WithX(Math.Clamp(target, 0, Math.Max(0, scroll.Extent.Width - scroll.Viewport.Width)));
     }
 
     private ChatView NewChatView()
