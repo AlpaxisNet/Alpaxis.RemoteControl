@@ -421,7 +421,10 @@ public static partial class ScriptIntelligence
         private (List<HoverBlock>?, ApiDefinition?) ScriptOfFinder(Receiver receiver, ScriptSide side, string word)
         {
             bool npc = receiver.Kind == ReceiverKind.Npc;
-            if (!ClassNames.IsSafeScriptName(receiver.Name))
+
+            // findweapon and findnpc exist on the server only: a client side script cannot call what the script of a weapon or an NPC
+            // declares, so nothing of it is shown there.
+            if (side != ScriptSide.Server || !ClassNames.IsSafeScriptName(receiver.Name))
             {
                 return (null, null);
             }

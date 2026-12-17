@@ -265,6 +265,38 @@ public sealed class NavigationTests
     }
 
     [Fact]
+    public void Definition_follows_a_temp_variable_that_holds_a_weapon_with_a_dash_and_a_folder_in_its_name()
+    {
+        const string movement = "/** Stand up. */\npublic function standUp() { }\n\n/** Sets a pose. */\npublic function setPose(pose) { }\n";
+        var classes = new FakeClassSource().Weapon("-System/Movement", movement);
+        const string caller = "function togglePose(temp.pose) {\n  temp.movement = findweapon(\"-System/Movement\");\n  if (temp.movement == NULL)\n    return false;\n"
+            + "  if ((\"\" @ player.ani.name).pos(temp.pose) >= 0)\n    temp.movement.standUp();\n  else\n    temp.movement.setP|ose(temp.pose);\n  return true;\n}\n";
+
+        Assert.Equal(
+            new DefinitionTarget(DefinitionKind.Weapon, "-System/Movement", movement.IndexOf("setPose", StringComparison.Ordinal), 7, "Function setPose of weapon -System/Movement"),
+            Definition(caller, classes));
+    }
+
+    [Fact]
+    public void Definition_through_findweapon_and_findnpc_exists_only_on_the_server_side()
+    {
+        const string bow = "public function fire(power) { }\n";
+        const string bank = "public function deposit(amount) { }\n";
+        var classes = new FakeClassSource().Weapon("Tools/Bow", bow).Npc("Bank", bank);
+
+        // The server side calls the script of a weapon or an NPC; the client side cannot, so nothing is offered there.
+        Assert.NotNull(Definition("function f() { findweapon(\"Tools/Bow\").fi|re(); }", classes));
+        Assert.NotNull(Definition("function f() { temp.n = findnpc(\"Bank\"); temp.n.depo|sit(5); }", classes));
+        Assert.Null(Definition("//#CLIENTSIDE\nfunction f() { findweapon(\"Tools/Bow\").fi|re(); }", classes));
+        Assert.Null(Definition("//#CLIENTSIDE\nfunction f() { temp.n = findnpc(\"Bank\"); temp.n.depo|sit(5); }", classes));
+        Assert.Null(Definition("//#CLIENTSIDE\nfunction f() { temp.w = findweapon(\"Tools/Bow\"); temp.w.fi|re(); }", classes));
+
+        // Not even a function the weapon declares on its own client side: the call is made from the client, which has no finders.
+        var both = new FakeClassSource().Weapon("Tools/Bow", "public function fire(power) { }\n//#CLIENTSIDE\npublic function glow() { }\n");
+        Assert.Null(Definition("//#CLIENTSIDE\nfunction f() { findweapon(\"Tools/Bow\").gl|ow(); }", both));
+    }
+
+    [Fact]
     public void Definition_makes_no_claim_for_a_class_that_was_not_read()
     {
         // Missing, unreadable, loading, read without a summary, a defaulted answer, and a list that is not loaded: never a target.

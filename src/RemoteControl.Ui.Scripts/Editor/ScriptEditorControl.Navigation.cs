@@ -55,9 +55,19 @@ public sealed partial class ScriptEditorControl
         DefinitionTarget? target = Navigation.Definition(context, offset);
         if (target is null)
         {
+            // The script of a weapon or an NPC a finder returned is read from the server on this first request: the definition opens
+            // by itself when it arrives, if the caret and the text are still where they were.
+            if (ScriptBeingRead(context, offset) is { } reading)
+            {
+                _goToWhenRead = new PendingGoTo(offset, _editor.CaretOffset, _version);
+                Say("Reading " + reading + " from the server; the definition opens when it arrives.");
+                return false;
+            }
+            _goToWhenRead = null;
             Say(WhyNoDefinition(context, offset));
             return false;
         }
+        _goToWhenRead = null;
         Say(string.Empty);
         if (target.Kind == DefinitionKind.ScriptSymbol && target.ScriptName.Length == 0)
         {
@@ -173,6 +183,51 @@ public sealed partial class ScriptEditorControl
             return;
         }
         DefinitionRequested?.Invoke(this, new DefinitionTarget(row.Script.Kind, row.Script.Name, row.Hit.Offset, row.Hit.Length, "Use in " + row.Script.Name));
+    }
+
+    // A go to definition waiting for the script of a weapon or an NPC to be read: where it was asked, where the caret was and the
+    // version of the text. It runs once when the class source settles, and only if none of the three changed.
+    private sealed record PendingGoTo(int Offset, int Caret, long Version);
+
+    private PendingGoTo? _goToWhenRead;
+
+    private void ResumeGoTo()
+    {
+        if (_goToWhenRead is not { } pending) return;
+        _goToWhenRead = null;
+        if (pending.Version != _version || pending.Caret != _editor.CaretOffset || pending.Offset > Text.Length) return;
+        GoToDefinition(pending.Offset);
+    }
+
+    // The weapon or NPC a finder returned for the member at the offset, when its script was asked of the server and has not come yet
+    // ("weapon Tools/Bow"); null for anything else, a client side call included (the finders exist on the server only).
+    private string? ScriptBeingRead(IntelligenceContext context, int offset)
+    {
+        try
+        {
+            string text = context.Model.Text;
+            int probe = offset < text.Length && Gs2Tokenizer.IsIdentifierPart(text[offset]) ? offset : Math.Max(0, offset - 1);
+            if (probe >= text.Length || !Gs2Tokenizer.IsIdentifierPart(text[probe])) return null;
+            int start = probe;
+            while (start > 0 && Gs2Tokenizer.IsIdentifierPart(text[start - 1])) start--;
+            if (start == 0 || text[start - 1] != '.' || context.Model.SideAt(start - 1) != ScriptSide.Server) return null;
+
+            if (ReceiverResolver.Resolve(context, start - 1) is not { Kind: ReceiverKind.Npc or ReceiverKind.Weapon, Name.Length: > 0 } receiver
+                || !ClassNames.IsSafeScriptName(receiver.Name))
+            {
+                return null;
+            }
+
+            bool npc = receiver.Kind == ReceiverKind.Npc;
+            ClassLookup lookup = npc ? context.Classes.FindNpc(receiver.Name) : context.Classes.FindWeapon(receiver.Name);
+            if (lookup.State != ClassState.Loading) return null;
+            return (npc ? "NPC " : "weapon ") + (string.IsNullOrEmpty(lookup.ExactName) ? receiver.Name : lookup.ExactName);
+        }
+        catch (Exception exception)
+        {
+            UiSafe.Log.Warn("Whether a script is still being read could not be told.", exception);
+            return null;
+        }
     }
 
     // Why nothing was found: the hover's words for a class that is missing or cannot be read, a class still being read, or that

@@ -304,6 +304,69 @@ public sealed class IntelligenceEditorTests
         Assert.Contains("Locked exists, but its script cannot be read", rig.Editor.NavigationStatus, StringComparison.Ordinal);
     }
 
+    [AvaloniaFact]
+    public async Task Go_to_definition_of_a_finder_weapon_waits_for_its_script_and_then_opens_it()
+    {
+        using var rig = new Rig();
+        var fake = new FakeRcSession { IsNcConnected = true, IsNcAuthenticated = true };
+        fake.WeaponList.Add(new RcWeapon("-System/Movement", string.Empty, string.Empty));
+        DateTime now = new(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+        using var index = new ServerClassIndex(() => fake, new OpenScriptRegistry(), () => now, ServerClassIndexOptions.Default);
+        index.Refresh();
+        fake.RaiseWeaponList([new RcWeapon("-System/Movement", string.Empty, string.Empty)]);
+        index.Sweep();
+        rig.Editor.ClassSource = index;
+        var raised = new List<DefinitionTarget>();
+        rig.Editor.DefinitionRequested += (_, target) => raised.Add(target);
+
+        const string movement = "public function standUp() { }\npublic function setPose(pose) { }\n";
+        string text = ServerFunction + "temp.movement = findweapon(\"-System/Movement\");\n  temp.movement.setPose(1);\n}";
+        await rig.TextAsync(text);
+        int offset = text.IndexOf("setPose", StringComparison.Ordinal) + 2;
+        rig.Editor.SetCaret(offset);
+
+        // The first request only asks the server for the script: the editor says so instead of "No definition found".
+        Assert.False(rig.Editor.GoToDefinition(offset));
+        Assert.Empty(raised);
+        Assert.Contains("Reading weapon -System/Movement", rig.Editor.NavigationStatus, StringComparison.Ordinal);
+        Assert.DoesNotContain("No definition", rig.Editor.NavigationStatus, StringComparison.Ordinal);
+
+        // The script arrives: the definition opens by itself.
+        fake.RaiseScript(ProtocolKind.Weapon, "-System/Movement", movement);
+        await TestUi.WaitUntilAsync(() => raised.Count == 1, what: "the definition of the weapon's function");
+        Assert.Equal(DefinitionKind.Weapon, raised[0].Kind);
+        Assert.Equal("-System/Movement", raised[0].ScriptName);
+        Assert.Equal(movement.IndexOf("setPose", StringComparison.Ordinal), raised[0].Offset);
+        Assert.Equal(string.Empty, rig.Editor.NavigationStatus);
+    }
+
+    [AvaloniaFact]
+    public async Task A_go_to_definition_waiting_for_a_script_is_dropped_when_the_caret_moves()
+    {
+        using var rig = new Rig();
+        var fake = new FakeRcSession { IsNcConnected = true, IsNcAuthenticated = true };
+        DateTime now = new(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+        using var index = new ServerClassIndex(() => fake, new OpenScriptRegistry(), () => now, ServerClassIndexOptions.Default);
+        index.Refresh();
+        fake.RaiseWeaponList([new RcWeapon("Bow", string.Empty, string.Empty)]);
+        index.Sweep();
+        rig.Editor.ClassSource = index;
+        var raised = new List<DefinitionTarget>();
+        rig.Editor.DefinitionRequested += (_, target) => raised.Add(target);
+
+        string text = ServerFunction + "findweapon(\"Bow\").fire();\n}";
+        await rig.TextAsync(text);
+        int offset = text.IndexOf("fire", StringComparison.Ordinal) + 1;
+        rig.Editor.SetCaret(offset);
+        Assert.False(rig.Editor.GoToDefinition(offset));
+
+        rig.Editor.SetCaret(0);
+        fake.RaiseScript(ProtocolKind.Weapon, "Bow", "public function fire() { }\n");
+        await Task.Delay(1500);
+        TestUi.Settle();
+        Assert.Empty(raised);
+    }
+
     private const string OrmClass =
         "/**\n * Opens the tables of a database.\n * @param {string} dbName the database\n */\npublic function ORM(dbName) {\n  this.dbName = dbName;\n  return this;\n}\n"
         + "/**\n * Adds an entity to the database.\n * @param entity the entity\n */\npublic function registerEntity(entity) { }\n"

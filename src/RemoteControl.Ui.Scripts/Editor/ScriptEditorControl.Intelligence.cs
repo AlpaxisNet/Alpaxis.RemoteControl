@@ -224,6 +224,7 @@ public sealed partial class ScriptEditorControl
         if (_shutDown || !_attached || !CompletionEnabled) return;
         if (_completionPopup.IsOpen) Propose(_completionTrigger);
         if (_signaturePopup.IsOpen) UpdateSignature();
+        ResumeGoTo();
         ScheduleAnalysis(EditorLimits.AnalysisDelayMilliseconds);
     }
 

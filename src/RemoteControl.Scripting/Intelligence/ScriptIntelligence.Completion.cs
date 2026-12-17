@@ -436,7 +436,8 @@ public static partial class ScriptIntelligence
                 case ReceiverKind.Class when receiver.Name.Length > 0:
                     AddWalked(sink, [(receiver.Name, false)], side);
                     break;
-                case ReceiverKind.Npc or ReceiverKind.Weapon when ClassNames.IsSafeScriptName(receiver.Name):
+                // Server side only: findweapon and findnpc cannot be called from a client side script.
+                case ReceiverKind.Npc or ReceiverKind.Weapon when side == ScriptSide.Server && ClassNames.IsSafeScriptName(receiver.Name):
                     ClassLookup lookup = receiver.Kind == ReceiverKind.Npc ? _classes.FindNpc(receiver.Name) : _classes.FindWeapon(receiver.Name);
                     _cancellationToken.ThrowIfCancellationRequested();
                     if (lookup.State == ClassState.Readable && lookup.Summary is { } summary)
