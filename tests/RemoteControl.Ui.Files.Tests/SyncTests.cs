@@ -77,7 +77,7 @@ public sealed class SyncTests
         Directory.CreateDirectory(workspace);
         window.PickWorkspace = () => Task.FromResult<string?>(workspace);
         Click(TestUi.Find<Button>(window, "ChooseWorkspaceButton"));
-        await TestUi.WaitUntilAsync(() => engine.Settings.Workspace == workspace && TestUi.Find<TextBox>(window, "WorkspaceBox").Text == Path.Combine(workspace, SyncNames.FolderName(engine.ServerName)));
+        await TestUi.WaitUntilAsync(() => engine.Settings.Workspace == workspace && TestUi.Find<TextBox>(window, "WorkspaceBox").Text == workspace);
 
         Click(TestUi.Find<CheckBox>(window, "FileSyncBox"));
         await TestUi.WaitUntilAsync(() => engine.Settings.Files);

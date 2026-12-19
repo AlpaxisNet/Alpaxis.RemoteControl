@@ -165,7 +165,7 @@ internal sealed partial class SyncWindow : RcWindow
             string server = string.IsNullOrEmpty(snapshot.ServerName) ? _owner?.Context.ServerName ?? string.Empty : snapshot.ServerName;
             Title = "Sync & Git Backups (Alpha) - " + server + (running ? " (" + snapshot.Percent + "%)" : string.Empty);
             StatusText.Text = snapshot.StatusText;
-            WorkspaceBox.Text = snapshot.WorkspaceFolder;
+            WorkspaceBox.Text = settings.Workspace;
             ScriptSyncBox.IsChecked = settings.Scripts;
             FileSyncBox.IsChecked = settings.Files;
             ConfigSyncBox.IsChecked = settings.ServerConfig;
