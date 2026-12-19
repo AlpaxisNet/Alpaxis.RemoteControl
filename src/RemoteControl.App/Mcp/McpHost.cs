@@ -166,10 +166,12 @@ internal sealed class McpHost : IMcpHost
 
     public Task<IReadOnlyList<string>> ListServersAsync() => Task.FromResult(_shell.Start?.Servers ?? Array.Empty<string>());
 
-    public async Task<McpActionResult> ConnectServerAsync(string server)
+    public async Task<McpActionResult> ConnectServerAsync(string server, bool replace)
     {
         if (_shell.Start is not { } start) return McpActionResult.Fail("Server list is not loaded");
-        return Map(await start.ConnectAsync(server ?? string.Empty).ConfigureAwait(true));
+        McpActionResult result = Map(await start.ConnectAsync(server ?? string.Empty, replace ? _shell.ActiveSession : null).ConfigureAwait(true));
+        if (result.Success && _shell.Sessions.LastOrDefault(session => session.Session.IsConnected && string.Equals(session.ServerName, server, StringComparison.OrdinalIgnoreCase)) is { } connected) _shell.ActiveSession = connected;
+        return result;
     }
 
     public Task<IReadOnlyList<McpWindowInfo>> ListWindowsAsync()

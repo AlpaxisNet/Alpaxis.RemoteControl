@@ -83,7 +83,7 @@ internal sealed class FakeStartWindows : IStartWindows
         return Task.FromResult(SubmitResult);
     }
 
-    public Task<ConnectResult> ConnectAsync(string serverName)
+    public Task<ConnectResult> ConnectAsync(string serverName, SessionContext? switchFor)
     {
         Calls.Add("Connect:" + serverName);
         return Connect?.Invoke(serverName) ?? Task.FromResult(ConnectResult.Failed("Named server was not found"));

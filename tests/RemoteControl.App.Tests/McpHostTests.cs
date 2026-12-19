@@ -68,7 +68,7 @@ public sealed class McpHostTests
         Assert.Equal("The existing login form has no password", (await rig.Host.SubmitLoginAsync(string.Empty, string.Empty)).Error);
 
         Assert.Equal(new[] { "Alpha", "Beta" }, await rig.Host.ListServersAsync());
-        Assert.True((await rig.Host.ConnectServerAsync("Beta")).Success);
+        Assert.True((await rig.Host.ConnectServerAsync("Beta", false)).Success);
         Assert.Equal("Beta", Assert.Single(rig.Harness.Shell.Sessions).ServerName);
     }
 

@@ -55,7 +55,7 @@ internal sealed class FakeHost : IMcpHost
 
     public Task<IReadOnlyList<string>> ListServersAsync() => Record<IReadOnlyList<string>>("servers", Servers);
 
-    public Task<McpActionResult> ConnectServerAsync(string server) => Record("connect " + server, McpActionResult.Ok);
+    public Task<McpActionResult> ConnectServerAsync(string server, bool replace) => Record((replace ? "replace " : "connect ") + server, McpActionResult.Ok);
 
     public Task<IReadOnlyList<McpWindowInfo>> ListWindowsAsync() => Record<IReadOnlyList<McpWindowInfo>>("windows", Windows);
 
