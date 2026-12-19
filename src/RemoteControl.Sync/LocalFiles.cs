@@ -178,12 +178,12 @@ internal static class LocalFiles
         return info.Exists ? new FileStamp(info.Length, info.LastWriteTimeUtc.Ticks) : null;
     }
 
-    /// <summary>Creates the workspace folders (<c>prepareWorkspace</c>).</summary>
+    /// <summary>Creates the workspace and its metadata folder; the other folders are made when a file is written into them.</summary>
     public static string? PrepareWorkspace(string workspace)
     {
         try
         {
-            foreach (string folder in SyncNames.WorkspaceFolders) Directory.CreateDirectory(Path.Combine(workspace, folder));
+            Directory.CreateDirectory(Path.Combine(workspace, SyncNames.MetadataFolder));
             return null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

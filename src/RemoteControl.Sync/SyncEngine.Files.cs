@@ -394,8 +394,8 @@ public sealed partial class SyncEngine
         refusal = null;
         if (_files.TryGetValue(remote, out FileItem? existing)) return existing;
         string workspace = WorkspacePathOrThrow();
-        string relative = SyncNames.FilesFolder + "/" + remote;
-        if (!SafePath.TryCombine(Path.Combine(workspace, SyncNames.FilesFolder), remote, out _, out refusal)) return null;
+        string relative = remote;
+        if (!SafePath.TryCombine(workspace, remote, out _, out refusal)) return null;
         if (!SyncNames.IsSafeWorkspacePath(relative))
         {
             refusal = "the name is not a safe file name";

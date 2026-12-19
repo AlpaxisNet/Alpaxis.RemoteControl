@@ -23,8 +23,8 @@ public sealed record GitResult(bool Success, string Output, int ExitCode, bool T
 /// </remarks>
 public sealed class GitBackup
 {
-    /// <summary>The paths <see cref="CommitAsync"/> adds, as the C++ did.</summary>
-    public static IReadOnlyList<string> SyncPaths { get; } = ["weapons", "classes", "npcs", "files", "config", ".\u0067raal-sync/manifest.conf"];
+    /// <summary>The paths <see cref="CommitAsync"/> adds: the whole workspace without the engine's own folder.</summary>
+    public static IReadOnlyList<string> SyncPaths { get; } = [".", ":(exclude).\u0067raal-sync"];
 
     /// <summary>Creates a runner for one workspace.</summary>
     /// <param name="workspace">The sync workspace (the repository folder).</param>
@@ -184,7 +184,7 @@ public sealed class GitBackup
         return remote.Success ? init : remote;
     }
 
-    /// <summary><c>git add -- weapons classes npcs files config .\u0067raal-sync/manifest.conf</c>, then <c>git commit -m "[\u0067raal-sync] &lt;server&gt;"</c>.</summary>
+    /// <summary><c>git add -A</c> of the workspace without the engine's own folder, then its manifest, then <c>git commit -m "[\u0067raal-sync] &lt;server&gt;"</c>.</summary>
     /// <param name="serverName">The server name in the commit message.</param>
     /// <param name="cancellationToken">Stops git.</param>
     /// <returns>The result of the failing or the last command.</returns>
@@ -192,7 +192,10 @@ public sealed class GitBackup
     {
         var add = new List<string> { "add", "--" };
         add.AddRange(SyncPaths);
+        add.Insert(1, "-A");
         GitResult added = await RunAsync(add, cancellationToken).ConfigureAwait(false);
+        if (!added.Success) return added;
+        added = await RunAsync(["add", "-f", "--", ".\u0067raal-sync/manifest.conf"], cancellationToken).ConfigureAwait(false);
         if (!added.Success) return added;
         return await RunAsync(["commit", "-m", "[\u0067raal-sync] " + serverName], cancellationToken).ConfigureAwait(false);
     }

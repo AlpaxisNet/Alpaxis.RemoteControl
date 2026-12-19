@@ -154,7 +154,7 @@ public sealed class SyncManifest
             if (type == "file")
             {
                 string remote = SyncNames.NormalizeRemotePath(name);
-                if (remote.Length == 0 || path != SyncNames.FilesFolder + "/" + remote)
+                if (remote.Length == 0 || path != remote)
                 {
                     manifest.Skipped.Add($"[{group}]: file {name} does not match its path");
                     continue;

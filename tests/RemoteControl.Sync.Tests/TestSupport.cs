@@ -109,6 +109,8 @@ internal sealed class SyncHarness : IAsyncDisposable
 
     public string Workspace => Path.Combine(Folder.Path, "ws");
 
+    public string ServerFolder => Path.Combine(Workspace, ServerName);
+
     public IReadOnlyList<SyncSnapshot> Snapshots
     {
         get
@@ -216,13 +218,14 @@ internal sealed class SyncHarness : IAsyncDisposable
         }
     }
 
-    public string Local(string relative) => Path.Combine(Workspace, relative.Replace('/', Path.DirectorySeparatorChar));
+    public string Local(string relative) => Path.Combine(ServerFolder, relative.Replace('/', Path.DirectorySeparatorChar));
 
     public string ReadLocal(string relative) => File.ReadAllText(Local(relative), System.Text.Encoding.Latin1);
 
     public void WriteLocal(string relative, string content)
     {
         string path = Local(relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, content, System.Text.Encoding.Latin1);
         File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(5));
     }

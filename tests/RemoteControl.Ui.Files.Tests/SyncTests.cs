@@ -77,7 +77,7 @@ public sealed class SyncTests
         Directory.CreateDirectory(workspace);
         window.PickWorkspace = () => Task.FromResult<string?>(workspace);
         Click(TestUi.Find<Button>(window, "ChooseWorkspaceButton"));
-        await TestUi.WaitUntilAsync(() => engine.Settings.Workspace == workspace && TestUi.Find<TextBox>(window, "WorkspaceBox").Text == workspace);
+        await TestUi.WaitUntilAsync(() => engine.Settings.Workspace == workspace && TestUi.Find<TextBox>(window, "WorkspaceBox").Text == Path.Combine(workspace, SyncNames.FolderName(engine.ServerName)));
 
         Click(TestUi.Find<CheckBox>(window, "FileSyncBox"));
         await TestUi.WaitUntilAsync(() => engine.Settings.Files);
@@ -233,9 +233,9 @@ public sealed class SyncTests
         picker.Roots[0].IsChecked = true;
         Assert.True(TestUi.Find<Button>(picker, "ApplyButton").IsEnabled);
         Click(TestUi.Find<Button>(picker, "ApplyButton"));
-        await TestUi.WaitUntilAsync(() => f.Files.Engine!.Settings.FileFolders == "levels", what: "the folders");
+        await TestUi.WaitUntilAsync(() => f.Files.Engine!.Settings.FileFolders == "levels/*", what: "the folders");
         Assert.True(picker.IsClosed);
-        Assert.Equal("levels", TestUi.Find<TextBox>(window, "FoldersBox").Text);
+        Assert.Equal("levels/*", TestUi.Find<TextBox>(window, "FoldersBox").Text);
     }
 
     [AvaloniaFact]

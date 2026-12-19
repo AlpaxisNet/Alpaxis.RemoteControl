@@ -501,7 +501,10 @@ public sealed partial class SyncEngine : IDisposable, IAsyncDisposable
         (SyncSettingsLoadResult settings, bool hasKey, bool hasToken) = await Task.Run(() =>
             (SyncSettingsFile.Load(settingsPath), credentials.HasKey, credentials.HasToken));
         if (generation != _generation) return;
-        _settings = settings.Settings;
+        string sharedRoot = Path.Combine(_options.UserDirectory, "sync", "workspace.root");
+        string? root = settings.Settings.Workspace.Length == 0 ? await Task.Run(() => File.Exists(sharedRoot) ? File.ReadAllText(sharedRoot).Trim() : null) : null;
+        if (generation != _generation) return;
+        _settings = string.IsNullOrEmpty(root) ? settings.Settings : settings.Settings with { Workspace = root };
         _settingsWritable = settings.MayOverwrite;
         _exclusions = new ExclusionList(_settings.ExcludeFiles);
         _hasGitKey = hasKey;
@@ -600,6 +603,7 @@ public sealed partial class SyncEngine : IDisposable, IAsyncDisposable
         SaveSettingsSoon();
         if (!PathComparer.Equals(old.Workspace, next.Workspace))
         {
+            SaveSharedRoot(next.Workspace);
             StopCore(log: true);
             SaveManifestToWorkspace(old.Workspace);
             ClearItems();
@@ -651,13 +655,29 @@ public sealed partial class SyncEngine : IDisposable, IAsyncDisposable
         }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
-    private string? WorkspacePath()
+    private void SaveSharedRoot(string root)
     {
-        string workspace = _settings.Workspace;
+        string path = Path.Combine(_options.UserDirectory, "sync", "workspace.root");
+        _settingsSaveChain = _settingsSaveChain.ContinueWith(_ =>
+        {
+            try
+            {
+                AtomicFile.WriteAllText(path, root);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                AppLog.Default.Warn("The sync workspace root could not be saved.", exception);
+            }
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+    }
+
+    /// <summary>The server's own folder inside a workspace root: the root, then the server name.</summary>
+    private string? WorkspacePathOf(string workspace)
+    {
         if (string.IsNullOrWhiteSpace(workspace)) return null;
         try
         {
-            return Path.GetFullPath(Path.IsPathRooted(workspace) ? workspace : Path.Combine(_options.UserDirectory, workspace));
+            return Path.GetFullPath(Path.Combine(Path.IsPathRooted(workspace) ? workspace : Path.Combine(_options.UserDirectory, workspace), SyncNames.FolderName(_serverName)));
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
@@ -678,14 +698,15 @@ public sealed partial class SyncEngine : IDisposable, IAsyncDisposable
         if (_manifestDirty && DateTime.UtcNow - _manifestDirtySince >= _options.ManifestSaveDelay) SaveManifestNow();
     }
 
+    private string? WorkspacePath() => WorkspacePathOf(_settings.Workspace);
+
     private void SaveManifestNow() => SaveManifestToWorkspace(_settings.Workspace);
 
     private void SaveManifestToWorkspace(string workspaceSetting)
     {
         if (!_manifestDirty) return;
         _manifestDirty = false;
-        if (!_manifestWritable || string.IsNullOrWhiteSpace(workspaceSetting)) return;
-        string workspace = Path.IsPathRooted(workspaceSetting) ? workspaceSetting : Path.Combine(_options.UserDirectory, workspaceSetting);
+        if (!_manifestWritable || WorkspacePathOf(workspaceSetting) is not { } workspace) return;
         string path = SyncManifest.PathFor(workspace);
         string text = BuildManifest().Serialize();
         _manifestSaveChain = _manifestSaveChain.ContinueWith(_ =>
@@ -890,6 +911,7 @@ public sealed partial class SyncEngine : IDisposable, IAsyncDisposable
         {
             Sequence = sequence,
             ServerName = _serverName,
+            WorkspaceFolder = WorkspacePath() ?? string.Empty,
             State = state,
             Phase = _phase,
             CurrentItem = _currentItem,
