@@ -309,7 +309,8 @@ internal sealed class McpRequestProcessor
                 if (!await ApproveAsync("Submit the native RC login form").ConfigureAwait(false)) return Denied(context);
                 string account = arguments.String("account");
                 string nickname = arguments.String("nickname");
-                return Done(context, await _host.InvokeAsync(host => host.SubmitLoginAsync(account, nickname)).ConfigureAwait(false), "Native login form submitted");
+                string listServer = arguments.String("listServer");
+                return Done(context, await _host.InvokeAsync(host => host.SubmitLoginAsync(account, nickname, listServer)).ConfigureAwait(false), "Native login form submitted");
             }
             case "rc_connect_server" when canLogin:
             {

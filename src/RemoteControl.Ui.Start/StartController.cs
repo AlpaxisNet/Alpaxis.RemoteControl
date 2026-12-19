@@ -178,11 +178,19 @@ public sealed class StartController : IDisposable
     /// <param name="account">The account name, or empty for the one in the login window.</param>
     /// <param name="nickname">The nickname, or empty to keep it.</param>
     /// <returns>Whether the server list was received (or the direct connection made), and why not.</returns>
-    public Task<ConnectResult> SubmitLoginAsync(string account, string nickname)
+    /// <param name="listServer">Among saved accounts of that name, the list server of the one to use (its name or address, a part is enough), or empty for the first.</param>
+    public Task<ConnectResult> SubmitLoginAsync(string account, string nickname, string listServer = "")
     {
         if (_disposed) return Task.FromResult(ConnectResult.Failed("The program is closing."));
         LoginWindow login = Login;
-        if (!string.IsNullOrEmpty(account)) login.SelectAccount(account);
+        if (!string.IsNullOrEmpty(account) && !string.IsNullOrEmpty(listServer))
+        {
+            IReadOnlyList<SavedAccount> saved = _services.Accounts.Accounts;
+            int index = Enumerable.Range(0, saved.Count).FirstOrDefault(i => string.Equals(saved[i].Name, account, StringComparison.OrdinalIgnoreCase) && saved[i].ListServer.Contains(listServer, StringComparison.OrdinalIgnoreCase), -1);
+            if (index < 0) return Task.FromResult(ConnectResult.Failed("No saved account " + account + " for list server " + listServer));
+            login.SelectAccount(index);
+        }
+        else if (!string.IsNullOrEmpty(account)) login.SelectAccount(account);
         if (!string.IsNullOrEmpty(nickname)) login.NicknameText = nickname;
         if (login.AccountText.Trim().Length == 0) return Task.FromResult(ConnectResult.Failed("Login account is empty"));
         if (login.PasswordText.Length == 0) return Task.FromResult(ConnectResult.Failed("The existing login form has no password"));

@@ -158,10 +158,10 @@ internal sealed class McpHost : IMcpHost
         return Task.FromResult(new McpLoginState(start.IsLoginVisible, start.SelectedAccount, start.Nickname, start.HasPassword));
     }
 
-    public async Task<McpActionResult> SubmitLoginAsync(string account, string nickname)
+    public async Task<McpActionResult> SubmitLoginAsync(string account, string nickname, string listServer = "")
     {
         if (_shell.Start is not { } start) return McpActionResult.Fail("The login window is not available");
-        return Map(await start.SubmitLoginAsync(account ?? string.Empty, nickname ?? string.Empty).ConfigureAwait(true));
+        return Map(await start.SubmitLoginAsync(account ?? string.Empty, nickname ?? string.Empty, listServer ?? string.Empty).ConfigureAwait(true));
     }
 
     public Task<IReadOnlyList<string>> ListServersAsync() => Task.FromResult(_shell.Start?.Servers ?? Array.Empty<string>());

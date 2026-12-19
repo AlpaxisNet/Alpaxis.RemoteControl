@@ -51,7 +51,7 @@ internal sealed class FakeHost : IMcpHost
 
     public Task<McpLoginState> GetLoginStateAsync() => Record("login", Login);
 
-    public Task<McpActionResult> SubmitLoginAsync(string account, string nickname) => Record($"submit {account}/{nickname}", McpActionResult.Ok);
+    public Task<McpActionResult> SubmitLoginAsync(string account, string nickname, string listServer = "") => Record($"submit {account}/{nickname}", McpActionResult.Ok);
 
     public Task<IReadOnlyList<string>> ListServersAsync() => Record<IReadOnlyList<string>>("servers", Servers);
 
