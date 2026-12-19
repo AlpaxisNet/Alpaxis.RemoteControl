@@ -59,7 +59,7 @@ public sealed class LiveProgramTests
         Assert.NotEmpty(start.Servers);
         string? wanted = Environment.GetEnvironmentVariable("RC_LIVE_SERVER");
         string server = start.Servers.FirstOrDefault(name => string.Equals(name, wanted, StringComparison.OrdinalIgnoreCase)) ?? start.Servers[0];
-        ConnectResult joined = await start.ConnectAsync(server).WaitAsync(Wait);
+        ConnectResult joined = await start.ConnectAsync(server, null).WaitAsync(Wait);
         Assert.True(joined.Success, joined.Error);
 
         SessionContext session = Assert.Single(shell.Sessions);

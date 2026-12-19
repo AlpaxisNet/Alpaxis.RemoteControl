@@ -21,17 +21,22 @@ public static class SyncNames
     /// <summary>The folder of NPC documents.</summary>
     public const string NpcsFolder = "npcs";
 
-    /// <summary>The folder of synchronised server files.</summary>
-    public const string FilesFolder = "files";
-
     /// <summary>The folder of the server options, flags and folder configuration.</summary>
     public const string ConfigFolder = "config";
 
     /// <summary>The engine's own folder (manifest, conflict copies, temporary git helpers).</summary>
     public const string MetadataFolder = ".\u0067raal-sync";
 
-    /// <summary>The folders a workspace has, in the order the C++ created them.</summary>
-    public static IReadOnlyList<string> WorkspaceFolders { get; } = [MetadataFolder, WeaponsFolder, ClassesFolder, NpcsFolder, FilesFolder, ConfigFolder];
+    /// <summary>A server name as a folder name: characters a file system refuses become <c>_</c>, trailing dots and spaces are dropped.</summary>
+    /// <param name="serverName">The server name.</param>
+    /// <returns>The folder name.</returns>
+    public static string FolderName(string? serverName)
+    {
+        var result = new StringBuilder();
+        foreach (char character in serverName ?? string.Empty) result.Append(character < ' ' || "<>:\"/\\|?*".Contains(character) ? '_' : character);
+        while (result.Length > 0 && result[^1] is '.' or ' ') result.Length--;
+        return result.Length == 0 ? "server" : result.ToString();
+    }
 
     /// <summary>
     /// The \u0047raal file-name encoding (<c>encode\u0047raalFilename</c>): ASCII letters and digits are kept, every other byte becomes <c>%</c>
@@ -158,7 +163,7 @@ public static class SyncNames
 
     /// <summary>
     /// <c>isSafeRelativePath</c> for a path read from the manifest, made stricter: relative, no <c>..</c>, every segment acceptable to
-    /// <see cref="SafePath.IsSafeSegment"/>, inside one of the folders of a workspace.
+    /// <see cref="SafePath.IsSafeSegment"/>, outside the engine's own metadata folder.
     /// </summary>
     /// <param name="relativePath">The path, with <c>/</c> separators.</param>
     /// <returns>Whether it may be used.</returns>
@@ -167,8 +172,7 @@ public static class SyncNames
         if (string.IsNullOrEmpty(relativePath) || relativePath[0] is '/' or '\\') return false;
         if (relativePath.Length >= 2 && relativePath[1] == ':') return false;
         string[] segments = relativePath.Split('/');
-        if (segments.Length < 2) return false;
-        if (segments[0] is not (WeaponsFolder or ClassesFolder or NpcsFolder or FilesFolder or ConfigFolder)) return false;
+        if (segments[0] == MetadataFolder) return false;
         foreach (string segment in segments)
         {
             if (!SafePath.IsSafeSegment(segment, out _)) return false;
@@ -189,16 +193,21 @@ public static class SyncNames
         foreach (string part in (value ?? string.Empty).Split(';', ',', '\n', '\r'))
         {
             string folder = NormalizeRemotePath(part);
+            while (folder == "*" || folder.EndsWith("/*", StringComparison.Ordinal)) folder = folder.Length == 1 ? string.Empty : folder[..^2];
             if (folder.Length != 0 && !folders.Contains(folder, StringComparer.Ordinal)) folders.Add(folder);
         }
 
         return folders;
     }
 
-    /// <summary>Joins folders as the C++ wrote the setting: <c>"a; b"</c>.</summary>
+    /// <summary>Joins folders as <c>"a/*; b/*"</c>: a folder inside another one is left out, since a folder is synchronised with all its subfolders.</summary>
     /// <param name="folders">The folders.</param>
     /// <returns>The setting text.</returns>
-    public static string JoinFolders(IEnumerable<string> folders) => string.Join("; ", folders);
+    public static string JoinFolders(IEnumerable<string> folders)
+    {
+        List<string> list = folders.ToList();
+        return string.Join("; ", list.Where(folder => !list.Any(outer => folder.StartsWith(outer + "/", StringComparison.Ordinal))).Select(folder => LowerAscii(folder).EndsWith(".zip", StringComparison.Ordinal) ? folder : folder + "/*"));
+    }
 
     /// <summary>The workspace folder of a script kind.</summary>
     /// <param name="kind">The kind.</param>

@@ -165,7 +165,7 @@ internal sealed partial class SyncWindow : RcWindow
             string server = string.IsNullOrEmpty(snapshot.ServerName) ? _owner?.Context.ServerName ?? string.Empty : snapshot.ServerName;
             Title = "Sync & Git Backups (Alpha) - " + server + (running ? " (" + snapshot.Percent + "%)" : string.Empty);
             StatusText.Text = snapshot.StatusText;
-            WorkspaceBox.Text = settings.Workspace;
+            WorkspaceBox.Text = snapshot.WorkspaceFolder;
             ScriptSyncBox.IsChecked = settings.Scripts;
             FileSyncBox.IsChecked = settings.Files;
             ConfigSyncBox.IsChecked = settings.ServerConfig;
@@ -307,7 +307,7 @@ internal sealed partial class SyncWindow : RcWindow
         string start = _snapshot.Settings.Workspace;
         string? folder = PickWorkspace is not null
             ? await PickWorkspace().ConfigureAwait(true)
-            : await FilePickers.PickFolderAsync(this, "Choose script sync workspace", start.Length == 0 ? null : start).ConfigureAwait(true);
+            : await FilePickers.PickFolderAsync(this, "Choose the sync workspace; each server gets its own folder in it", start.Length == 0 ? null : start).ConfigureAwait(true);
         if (IsClosed || string.IsNullOrWhiteSpace(folder) || Engine is not { } engine) return false;
         engine.UpdateSettings(s => s with { Workspace = folder });
         return true;
@@ -315,10 +315,20 @@ internal sealed partial class SyncWindow : RcWindow
 
     private async Task OpenWorkspaceAsync()
     {
-        string workspace = _snapshot.Settings.Workspace;
+        string workspace = _snapshot.WorkspaceFolder;
         if (workspace.Length == 0)
         {
             await ChooseWorkspaceAsync().ConfigureAwait(true);
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(workspace);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            await Dialogs.ShowMessageAsync("Unable to open workspace", "The folder " + workspace + " could not be created: " + exception.Message, this).ConfigureAwait(true);
             return;
         }
 

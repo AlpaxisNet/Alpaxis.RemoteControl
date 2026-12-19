@@ -127,7 +127,7 @@ internal static class McpTools
                 """,
             McpToolGroup.Login => """
                 {"name":"rc_submit_login","description":"Submit the native login form using its existing password and optional non-secret account/nickname overrides; never returns credentials.","inputSchema":{"type":"object","properties":{"account":{"type":"string"},"nickname":{"type":"string"}}}},
-                {"name":"rc_connect_server","description":"Select and connect a named server through the native RC server list workflow.","inputSchema":{"type":"object","properties":{"server":{"type":"string"}},"required":["server"]}}
+                {"name":"rc_connect_server","description":"Connect a named server of the last server list received, with that list's login, whether or not its window is open. mode additional (default) opens another connection beside the others; replace puts it in place of the active connection. The new connection becomes the selected one.","inputSchema":{"type":"object","properties":{"server":{"type":"string"},"mode":{"type":"string","enum":["additional","replace"]}},"required":["server"]}}
                 """,
             McpToolGroup.Server => """
                 {"name":"rc_send_chat","description":"Send RC chat text through the native connected RC controller.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}}

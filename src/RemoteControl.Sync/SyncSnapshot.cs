@@ -95,6 +95,9 @@ public sealed record SyncSnapshot
     /// <summary>The server the engine is set up for.</summary>
     public string ServerName { get; init; } = string.Empty;
 
+    /// <summary>The server's folder inside the workspace root, empty when no root is chosen.</summary>
+    public string WorkspaceFolder { get; init; } = string.Empty;
+
     /// <summary>Whether it runs.</summary>
     public SyncRunState State { get; init; } = SyncRunState.Detached;
 

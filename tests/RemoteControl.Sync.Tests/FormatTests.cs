@@ -83,22 +83,23 @@ public sealed class NameTests
 
     [Theory]
     [InlineData("weapons/weaponBow.txt", true)]
-    [InlineData("files/levels/a.nw", true)]
+    [InlineData("levels/a.nw", true)]
     [InlineData("../weapons/x.txt", false)]
     [InlineData("/etc/passwd", false)]
     [InlineData("weapons/../../x", false)]
     [InlineData("C:/x/y", false)]
-    [InlineData("files/a:b", false)]
-    [InlineData("files/con.nw", false)]
-    [InlineData("other/x.txt", false)]
-    [InlineData("weapons", false)]
+    [InlineData("a:b", false)]
+    [InlineData("con.nw", false)]
+    [InlineData(".\u0067raal-sync/x.txt", false)]
+    [InlineData("accounts/pc/74/pc_74.txt", true)]
     public void ManifestPathsMustStayInTheWorkspace(string path, bool safe) => Assert.Equal(safe, SyncNames.IsSafeWorkspacePath(path));
 
     [Fact]
     public void FoldersAreSplitAndJoinedLikeTheCxx()
     {
         Assert.Equal(new[] { "levels", "images/x", "ganis" }, SyncNames.SplitFolders(" levels/ ;images\\x,\nganis; levels;;../up"));
-        Assert.Equal("a; b", SyncNames.JoinFolders(new[] { "a", "b" }));
+        Assert.Equal("a/*; b/*", SyncNames.JoinFolders(new[] { "a", "a/x", "b", "b/y/z" }));
+        Assert.Equal(new[] { "accounts", "levels" }, SyncNames.SplitFolders("accounts/*; levels/*/*"));
     }
 
     [Fact]
@@ -228,18 +229,18 @@ public sealed class ManifestTests
             "[weapon:Bow]", "type=weapon", "name=Bow", "image=bow.png", "npcType=", "level=", "id=0", "modified=1700000000", "path=weapons/weaponBow.txt", "",
             "[class:util]", "type=class", "name=util", "image=", "npcType=", "level=", "id=0", "modified=0", "path=classes/util.txt", "",
             "[npc:7]", "type=npc", "name=Guard", "image=", "npcType=OBJECT", "level=", "id=7", "modified=5", "path=npcs/npcGuard.txt", "",
-            "[file:12345678]", "type=file", "name=levels/a.nw", "path=files/levels/a.nw", "size=3", "modified=1000", "",
+            "[file:12345678]", "type=file", "name=levels/a.nw", "path=levels/a.nw", "size=3", "modified=1000", "",
             "[config:options]", "type=config", "name=options", "path=config/serveroptions.txt", "localHash=1234567890123", "",
             "[weapon:Evil]", "type=weapon", "name=Evil", "path=../../etc/passwd", "",
             "[weapon:Abs]", "type=weapon", "name=Abs", "path=/etc/passwd", "",
             "[class:Wrong]", "type=class", "name=Wrong", "path=weapons/weaponWrong.txt", "",
-            "[file:00000000]", "type=file", "name=levels/b.nw", "path=files/other/b.nw", "") + "\n";
+            "[file:00000000]", "type=file", "name=levels/b.nw", "path=other/b.nw", "") + "\n";
         Assert.True(SyncManifest.TryParse(text, out SyncManifest manifest, out _));
         Assert.Equal(3, manifest.Scripts.Count);
         ManifestScript bow = manifest.Scripts[0];
         Assert.Equal(new ManifestScript(ScriptKind.Weapon, "Bow", "bow.png", string.Empty, string.Empty, 0, 1700000000, "weapons/weaponBow.txt", null, null), bow);
         Assert.Equal("npc:7", manifest.Scripts[2].Key);
-        Assert.Equal(new ManifestFile("levels/a.nw", "files/levels/a.nw", 3, 1000, null), Assert.Single(manifest.Files));
+        Assert.Equal(new ManifestFile("levels/a.nw", "levels/a.nw", 3, 1000, null), Assert.Single(manifest.Files));
         Assert.Null(Assert.Single(manifest.Configs).LocalHash);
         Assert.Equal(4, manifest.Skipped.Count);
     }
@@ -251,7 +252,7 @@ public sealed class ManifestTests
         var manifest = new SyncManifest();
         manifest.Scripts.Add(new ManifestScript(ScriptKind.Npc, "Guard [1]", "img", "OBJECT", string.Empty, 3, 9, "npcs/npcGuard%032%0911%093.txt", hash, hash));
         manifest.Scripts.Add(new ManifestScript(ScriptKind.Weapon, "Bow", string.Empty, string.Empty, string.Empty, 0, 0, "weapons/weaponBow.txt", hash, null));
-        manifest.Files.Add(new ManifestFile("levels/a b.nw", "files/levels/a b.nw", 3, 4, hash));
+        manifest.Files.Add(new ManifestFile("levels/a b.nw", "levels/a b.nw", 3, 4, hash));
         manifest.Configs.Add(new ManifestConfig(SyncConfigKind.FolderConfig, "config/folderconfig.txt", hash));
         string text = manifest.Serialize();
         Assert.Contains("[file:" + SyncNames.StableSuffix("levels/a b.nw") + "]", text);

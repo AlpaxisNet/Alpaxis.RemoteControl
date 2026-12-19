@@ -57,7 +57,7 @@ public sealed partial class ScriptEditorControl
         HideLink();
     }
 
-    private void OnLinkWindowDeactivated(object? sender, EventArgs e) => UiSafe.Run(HideLink, "editor link deactivated");
+    private void OnLinkWindowDeactivated(object? sender, EventArgs e) => UiSafe.Run(() => { HideLink(); HidePopups(); }, "editor link deactivated");
 
     private void OnLinkPointerMoved(PointerEventArgs e)
     {

@@ -189,16 +189,27 @@ public sealed class StartController : IDisposable
         return SubmitCoreAsync(interactive: false);
     }
 
-    /// <summary>Connects to a server of the list shown (by name, prefix and case ignored), as the Connect button does.</summary>
+    /// <summary>
+    /// Connects to a server of the last server list received (by name, prefix and case ignored) with that list's login, whether or not its
+    /// window is still open: as another session, or in place of a session (as "switch server" does).
+    /// </summary>
     /// <param name="serverName">The server's name.</param>
+    /// <param name="switchFor">The session the new connection replaces, or null for another session.</param>
     /// <returns>Whether the program connected it, and why not.</returns>
-    public Task<ConnectResult> ConnectAsync(string serverName)
+    public Task<ConnectResult> ConnectAsync(string serverName, SessionContext? switchFor)
     {
-        ServerListWindow? list = ServerList ?? _serverLists.LastOrDefault(window => !window.IsClosed);
-        if (list is null || list.Servers.Count == 0) return Task.FromResult(ConnectResult.Failed("Server list is not loaded"));
-        ServerInfo? server = list.Select(serverName ?? string.Empty);
+        string name = serverName ?? string.Empty;
+        if ((ServerList ?? _serverLists.LastOrDefault(window => !window.IsClosed && window.Servers.Count > 0)) is { Servers.Count: > 0 } list)
+        {
+            if (list.Select(name) is not { } listed) return Task.FromResult(ConnectResult.Failed("Named server was not found"));
+            list.SwitchFor = switchFor;
+            return list.ConnectAsync(listed, additional: switchFor is null);
+        }
+        if (_servers.Count == 0) return Task.FromResult(ConnectResult.Failed("Server list is not loaded"));
+        ServerInfo? server = _servers.FirstOrDefault(entry => string.Equals(entry.DisplayName, name, StringComparison.OrdinalIgnoreCase) || string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase));
         if (server is null) return Task.FromResult(ConnectResult.Failed("Named server was not found"));
-        return list.ConnectAsync(server, additional: false);
+        if (_lastLogin is not { } login) return Task.FromResult(ConnectResult.Failed("Sign in first."));
+        return ConnectServerAsync(new ServerChoice(new SessionLogin(login.Account, login.Password, login.Nickname, server, login.Profile.Name), switchFor is { IsEnded: false } ? switchFor : null));
     }
 
     /// <summary>Closes every window of the controller.</summary>

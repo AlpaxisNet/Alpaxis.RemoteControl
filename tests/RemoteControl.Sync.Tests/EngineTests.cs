@@ -42,25 +42,25 @@ public sealed class EngineTests
         Assert.Equal("name=Test\n", harness.ReadLocal("config/serveroptions.txt"));
         Assert.Equal("flag=1\n", harness.ReadLocal("config/serverflags.txt"));
         Assert.Equal("file levels/*.nw\n", harness.ReadLocal("config/folderconfig.txt"));
-        Assert.Equal("abc", harness.ReadLocal("files/levels/a.nw"));
-        Assert.Equal("xy", harness.ReadLocal("files/levels/sub/b.nw"));
-        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1000).UtcDateTime, File.GetLastWriteTimeUtc(harness.Local("files/levels/a.nw")));
+        Assert.Equal("abc", harness.ReadLocal("levels/a.nw"));
+        Assert.Equal("xy", harness.ReadLocal("levels/sub/b.nw"));
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1000).UtcDateTime, File.GetLastWriteTimeUtc(harness.Local("levels/a.nw")));
         Assert.False(harness.Session.WasCalled(nameof(IRcSession.RequestNpcFlagsAsync)));
 
-        string manifest = File.ReadAllText(SyncManifest.PathFor(harness.Workspace));
+        string manifest = File.ReadAllText(SyncManifest.PathFor(harness.ServerFolder));
         Assert.True(SyncManifest.TryParse(manifest, out SyncManifest parsed, out _));
         Assert.Equal(3, parsed.Scripts.Count);
         Assert.All(parsed.Scripts, script => Assert.True(SyncHash.IsTrusted(script.LocalHash) && SyncHash.IsTrusted(script.ServerHash)));
         Assert.Equal(2, parsed.Files.Count);
         Assert.All(parsed.Files, file => Assert.True(SyncHash.IsTrusted(file.LocalHash)));
-        Assert.Equal(new ManifestFile("levels/a.nw", "files/levels/a.nw", 3, 1000, SyncHash.Of("abc"u8)), parsed.Files.Single(file => file.RemotePath == "levels/a.nw"));
+        Assert.Equal(new ManifestFile("levels/a.nw", "levels/a.nw", 3, 1000, SyncHash.Of("abc"u8)), parsed.Files.Single(file => file.RemotePath == "levels/a.nw"));
         Assert.Equal(3, parsed.Configs.Count);
 
         await harness.WaitUntilAsync(() => harness.Engine.Snapshot.Phase == "Sync complete", "the end of the pass");
         SyncSnapshot last = await harness.SnapshotAsync();
         Assert.Equal(8, last.Downloaded);
         Assert.Equal(SyncRunState.Stopped, last.State);
-        Assert.Equal("levels", last.Settings.FileFolders);
+        Assert.Equal("levels/*", last.Settings.FileFolders);
 
         IReadOnlyList<SyncSnapshot> snapshots = harness.Snapshots;
         Assert.NotEmpty(snapshots);
@@ -106,7 +106,7 @@ public sealed class EngineTests
 
         Assert.Equal(ScriptDocument.BuildWeapon("Bow", "bow2.png", "//new bow"), harness.ReadLocal(BowPath));
         Assert.Equal("name=Changed\n", harness.ReadLocal("config/serveroptions.txt"));
-        Assert.Equal("abcd", harness.ReadLocal("files/levels/a.nw"));
+        Assert.Equal("abcd", harness.ReadLocal("levels/a.nw"));
         ServerConfigurationChangedEventArgs change = Assert.Single(changes);
         Assert.Equal((SyncConfigKind.ServerOptions, "name=Changed\n"), (change.Kind, change.Content));
         Assert.False(harness.Session.WasCalled(nameof(IRcSession.UpdateWeaponAsync)));
@@ -215,7 +215,7 @@ public sealed class EngineTests
         await harness.SyncNowAsync();
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1600000000).UtcDateTime, File.GetLastWriteTimeUtc(harness.Local(BowPath)));
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1600000100).UtcDateTime, File.GetLastWriteTimeUtc(harness.Local(UtilPath)));
-        Assert.True(SyncManifest.TryParse(File.ReadAllText(SyncManifest.PathFor(harness.Workspace)), out SyncManifest manifest, out _));
+        Assert.True(SyncManifest.TryParse(File.ReadAllText(SyncManifest.PathFor(harness.ServerFolder)), out SyncManifest manifest, out _));
         Assert.Equal(1600000000, manifest.Scripts.Single(script => script.Name == "Bow").Modified);
     }
 
@@ -244,7 +244,7 @@ public sealed class EngineTests
         await harness.OnContext(harness.Session.ClearCalls);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         harness.Session.FakeSyncFileBrowser.UploadHold = _ => release.Task;
-        harness.WriteLocal("files/levels/a.nw", "abcd");
+        harness.WriteLocal("levels/a.nw", "abcd");
 
         await harness.OnContext(harness.SyncCaches);
         harness.Engine.SyncNow();
@@ -270,9 +270,9 @@ public sealed class EngineTests
         await using SyncHarness harness = await SyncHarness.CreateAsync(new SyncSettings { Scripts = false, Files = true, ExcludeFiles = "*.bak; thumbs.db" }, server);
         await harness.SyncNowAsync();
 
-        Assert.True(File.Exists(harness.Local("files/levels/a.nw")));
-        Assert.False(File.Exists(harness.Local("files/levels/skip.bak")));
-        Assert.False(File.Exists(harness.Local("files/levels/Thumbs.db")));
+        Assert.True(File.Exists(harness.Local("levels/a.nw")));
+        Assert.False(File.Exists(harness.Local("levels/skip.bak")));
+        Assert.False(File.Exists(harness.Local("levels/Thumbs.db")));
         Assert.DoesNotContain(harness.Session.CallsTo("SyncFileBrowser.DownloadAsync"), call => call.Argument<string>(0).EndsWith(".bak", StringComparison.Ordinal));
         Assert.False(harness.Session.WasCalled(nameof(IRcSession.RequestWeaponScriptAsync)));
     }
@@ -330,7 +330,7 @@ public sealed class EngineTests
 
         // Edited with the program closed.
         string edited = ScriptDocument.BuildWeapon("Bow", "bow.png", "//edited offline");
-        string path = Path.Combine(folder.Path, "ws", "weapons", "weaponBow.txt");
+        string path = Path.Combine(folder.Path, "ws", SyncHarness.ServerName, "weapons", "weaponBow.txt");
         File.WriteAllText(path, edited, System.Text.Encoding.Latin1);
 
         await using SyncHarness second = await SyncHarness.CreateAsync(new SyncSettings(), server, folder);
@@ -355,7 +355,7 @@ public sealed class EngineTests
             await first.SyncNowAsync();
         }
 
-        File.WriteAllText(Path.Combine(folder.Path, "ws", "classes", "Util.txt"), "//offline");
+        File.WriteAllText(Path.Combine(folder.Path, "ws", SyncHarness.ServerName, "classes", "Util.txt"), "//offline");
         await using SyncHarness second = await SyncHarness.CreateAsync(new SyncSettings { Direction = SyncDirection.TwoWay }, server, folder);
         await second.SyncNowAsync();
         Assert.Equal(new object?[] { "Util", "//offline" }, Assert.Single(second.Session.CallsTo(nameof(IRcSession.UpdateClassAsync))).Arguments);
@@ -366,7 +366,7 @@ public sealed class EngineTests
     public async Task ACxxManifestWithoutHashesDoesNotLoseOfflineEdits()
     {
         using var folder = new TempFolder();
-        string workspace = Path.Combine(folder.Path, "ws");
+        string workspace = Path.Combine(folder.Path, "ws", SyncHarness.ServerName);
         Directory.CreateDirectory(Path.Combine(workspace, "classes"));
         Directory.CreateDirectory(Path.Combine(workspace, ".\u0067raal-sync"));
         File.WriteAllText(Path.Combine(workspace, "classes", "Util.txt"), "//edited after the C++ synced");
@@ -394,7 +394,7 @@ public sealed class EngineTests
         SyncSnapshot last = await harness.SnapshotAsync();
         Assert.Contains(harness.Session.CallsTo("SyncFileBrowser.ChangeFolderAsync"), call => call.Argument<string>(0).Trim('/') == "gone");
         Assert.Equal(["gone", "levels"], SyncNames.SplitFolders(last.Settings.FileFolders));
-        Assert.Equal("abc", harness.ReadLocal("files/levels/a.nw"));
+        Assert.Equal("abc", harness.ReadLocal("levels/a.nw"));
     }
 
     [Fact]
@@ -421,7 +421,7 @@ public sealed class EngineTests
         await harness.WaitUntilAsync(() => first.CallsTo("SyncFileBrowser.ChangeFolderAsync").Any(), "the listing request");
         await harness.OnContext(() => first.RaiseDisconnected("Connection lost"));
         await harness.WaitUntilAsync(() => harness.Engine.Snapshot.State == SyncRunState.Detached, "the detach");
-        Assert.False(File.Exists(harness.Local("files/levels/a.nw")));
+        Assert.False(File.Exists(harness.Local("levels/a.nw")));
         int callsAfterDetach = first.Calls.Count;
         await Task.Delay(100);
         Assert.Equal(callsAfterDetach, first.Calls.Count);
@@ -429,8 +429,8 @@ public sealed class EngineTests
         server.SilentFolders.Clear();
         FakeRcSession second = harness.NewSession();
         await harness.AttachAsync(second);
-        await harness.WaitUntilAsync(() => File.Exists(harness.Local("files/levels/sub/b.nw")), "the downloads after the reattach");
-        Assert.Equal("abc", harness.ReadLocal("files/levels/a.nw"));
+        await harness.WaitUntilAsync(() => File.Exists(harness.Local("levels/sub/b.nw")), "the downloads after the reattach");
+        Assert.Equal("abc", harness.ReadLocal("levels/a.nw"));
         SyncSnapshot resumed = await harness.SnapshotAsync();
         Assert.Equal(SyncRunState.Running, resumed.State);
         Assert.DoesNotContain(resumed.Log, line => line.Contains("Internal error", StringComparison.Ordinal));
@@ -468,15 +468,15 @@ public sealed class EngineTests
         await using SyncHarness harness = await SyncHarness.CreateAsync(new SyncSettings { Files = true }, server);
         await harness.SyncNowAsync();
 
-        Assert.Equal("ok", harness.ReadLocal("files/levels/ok.txt"));
+        Assert.Equal("ok", harness.ReadLocal("levels/ok.txt"));
         string[] outside = Directory.GetFiles(harness.Folder.Path, "*", SearchOption.AllDirectories)
             .Where(file => !file.StartsWith(harness.Workspace + Path.DirectorySeparatorChar, StringComparison.Ordinal) && !file.StartsWith(harness.UserDirectory + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             .ToArray();
         Assert.Empty(outside);
-        string[] written = Directory.GetFiles(harness.Workspace, "*", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(harness.Workspace, file).Replace('\\', '/')).ToArray();
-        Assert.DoesNotContain(written, file => file.Contains("evil", StringComparison.Ordinal) && file.StartsWith("files/", StringComparison.Ordinal) && !file.StartsWith("files/levels/", StringComparison.Ordinal));
-        Assert.DoesNotContain("files/levels/con.txt", written);
-        Assert.DoesNotContain("files/levels/a:b.txt", written);
+        string[] written = Directory.GetFiles(harness.ServerFolder, "*", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(harness.ServerFolder, file).Replace('\\', '/')).ToArray();
+        Assert.DoesNotContain(written, file => file.Contains("evil", StringComparison.Ordinal) && !file.StartsWith("levels/", StringComparison.Ordinal) && !file.StartsWith("weapons/", StringComparison.Ordinal));
+        Assert.DoesNotContain("levels/con.txt", written);
+        Assert.DoesNotContain("levels/a:b.txt", written);
         Assert.Contains((await harness.SnapshotAsync()).Log, line => line.Contains("Refused server file name levels/con.txt", StringComparison.Ordinal));
         Assert.Contains(written, file => file.StartsWith("classes/con-", StringComparison.Ordinal));
         Assert.Contains("weapons/weapon%046%046%047%046%046%047%046%046%047evil.txt", written);
@@ -547,7 +547,7 @@ public sealed class GitTests
 
         GitResult init = await harness.Engine.GitInitializeAsync().WaitAsync(TimeSpan.FromSeconds(30));
         Assert.True(init.Success, init.Output);
-        Assert.True(Directory.Exists(Path.Combine(harness.Workspace, ".git")));
+        Assert.True(Directory.Exists(Path.Combine(harness.ServerFolder, ".git")));
 
         var completed = new List<SyncGitEventArgs>();
         harness.Engine.GitCompleted += (_, e) =>
@@ -563,7 +563,7 @@ public sealed class GitTests
         lock (completed) auto = completed.Single(e => e.Operation == "Commit and push");
         Assert.True(auto.Result.Success, auto.Result.Output);
 
-        var reader = new GitBackup(harness.Workspace) { Environment = environment };
+        var reader = new GitBackup(harness.ServerFolder) { Environment = environment };
         GitResult log = await reader.RunAsync(["log", "--format=%s"]);
         Assert.Equal("[\u0067raal-sync] " + SyncHarness.ServerName, log.Output.Trim());
         GitResult files = await reader.RunAsync(["ls-files"]);
@@ -580,8 +580,8 @@ public sealed class GitTests
         GitResult pull = await harness.Engine.GitPullAsync().WaitAsync(TimeSpan.FromSeconds(30));
         Assert.True(pull.Success, pull.Output);
 
-        Assert.False(File.Exists(Path.Combine(harness.Workspace, ".\u0067raal-sync", ".git-askpass.sh")));
-        Assert.False(File.Exists(Path.Combine(harness.Workspace, ".\u0067raal-sync", ".git-ssh-key")));
+        Assert.False(File.Exists(Path.Combine(harness.ServerFolder, ".\u0067raal-sync", ".git-askpass.sh")));
+        Assert.False(File.Exists(Path.Combine(harness.ServerFolder, ".\u0067raal-sync", ".git-ssh-key")));
         SyncSnapshot final = await harness.SnapshotAsync();
         Assert.DoesNotContain(final.Log, line => line.Contains("tok-SECRET", StringComparison.Ordinal));
         Assert.True(final.HasGitToken);
