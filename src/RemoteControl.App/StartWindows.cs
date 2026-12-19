@@ -43,10 +43,11 @@ internal interface IStartWindows
     /// <returns>The outcome.</returns>
     Task<ConnectResult> SubmitLoginAsync(string account, string nickname);
 
-    /// <summary>Connects a server of the list shown (MCP).</summary>
+    /// <summary>Connects a server of the last server list received (MCP).</summary>
     /// <param name="serverName">The server.</param>
+    /// <param name="switchFor">The session it replaces, or null for another session.</param>
     /// <returns>The outcome.</returns>
-    Task<ConnectResult> ConnectAsync(string serverName);
+    Task<ConnectResult> ConnectAsync(string serverName, SessionContext? switchFor);
 }
 
 /// <summary>The real <see cref="IStartWindows"/>: the <see cref="StartController"/> of Ui.Start.</summary>
@@ -76,5 +77,5 @@ internal sealed class StartWindows(StartController controller) : IStartWindows
 
     public Task<ConnectResult> SubmitLoginAsync(string account, string nickname) => Controller.SubmitLoginAsync(account, nickname);
 
-    public Task<ConnectResult> ConnectAsync(string serverName) => Controller.ConnectAsync(serverName);
+    public Task<ConnectResult> ConnectAsync(string serverName, SessionContext? switchFor) => Controller.ConnectAsync(serverName, switchFor);
 }

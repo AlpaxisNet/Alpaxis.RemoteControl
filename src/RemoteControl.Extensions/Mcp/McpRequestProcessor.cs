@@ -314,8 +314,9 @@ internal sealed class McpRequestProcessor
             case "rc_connect_server" when canLogin:
             {
                 string server = arguments.String("server");
-                if (!await ApproveAsync("Connect to RC server " + server).ConfigureAwait(false)) return Denied(context);
-                return Done(context, await _host.InvokeAsync(host => host.ConnectServerAsync(server)).ConfigureAwait(false), "Native server connection invoked");
+                bool replace = string.Equals(arguments.String("mode"), "replace", StringComparison.OrdinalIgnoreCase);
+                if (!await ApproveAsync((replace ? "Switch the active RC connection to " : "Open another RC connection to ") + server).ConfigureAwait(false)) return Denied(context);
+                return Done(context, await _host.InvokeAsync(host => host.ConnectServerAsync(server, replace)).ConfigureAwait(false), "Native server connection invoked");
             }
             case "rc_select_connection" when canWindows:
             {

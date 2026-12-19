@@ -132,10 +132,11 @@ public interface IMcpHost
     /// <returns>The names.</returns>
     Task<IReadOnlyList<string>> ListServersAsync();
 
-    /// <summary>Selects and connects a server of the server list (<c>rc_connect_server</c>).</summary>
+    /// <summary>Connects a server of the last server list received and selects it (<c>rc_connect_server</c>).</summary>
     /// <param name="server">The server name.</param>
+    /// <param name="replace">Put it in place of the active connection instead of opening another one.</param>
     /// <returns>Success, or the message.</returns>
-    Task<McpActionResult> ConnectServerAsync(string server);
+    Task<McpActionResult> ConnectServerAsync(string server, bool replace);
 
     /// <summary>The visible windows of the program with their tabs (<c>rc_list_windows</c>, <c>rc_read_window</c>, and whether a window is active for <c>rc/instance</c>).</summary>
     /// <returns>The windows.</returns>

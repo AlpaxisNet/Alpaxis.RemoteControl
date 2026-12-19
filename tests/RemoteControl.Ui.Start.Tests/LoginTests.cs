@@ -221,9 +221,9 @@ public sealed class LoginTests
         Assert.Equal("Staffer", fixture.Server.Logins.Single().Account);
         Assert.Equal(["Alpha", "Beta", "Gamma"], fixture.Controller.Servers);
 
-        ConnectResult unknown = await fixture.Controller.ConnectAsync("Nowhere");
+        ConnectResult unknown = await fixture.Controller.ConnectAsync("Nowhere", null);
         Assert.Equal("Named server was not found", unknown.Error);
-        ConnectResult connected = await fixture.Controller.ConnectAsync("beta");
+        ConnectResult connected = await fixture.Controller.ConnectAsync("beta", null);
         Assert.True(connected.Success);
         ServerChoiceAssert(fixture, "H Beta", "Staffer", "staff-secret", "McpNick");
         Assert.Null(fixture.Choices.Single().SwitchFor);
