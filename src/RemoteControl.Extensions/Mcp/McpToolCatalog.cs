@@ -126,7 +126,7 @@ internal static class McpTools
                 {"name":"rc_save_script_editor","description":"Explicitly Save/Apply the current open script buffer to the server.","inputSchema":{"type":"object","properties":{"editor":{"type":"string"}},"required":["editor"]}}
                 """,
             McpToolGroup.Login => """
-                {"name":"rc_submit_login","description":"Submit the native login form using its existing password and optional non-secret account/nickname overrides; never returns credentials.","inputSchema":{"type":"object","properties":{"account":{"type":"string"},"nickname":{"type":"string"}}}},
+                {"name":"rc_submit_login","description":"Submit the native login form using its existing password and optional non-secret account/nickname overrides; never returns credentials. listServer picks, among saved accounts of the same name, the one kept for that list server (its name or address, a part is enough).","inputSchema":{"type":"object","properties":{"account":{"type":"string"},"nickname":{"type":"string"},"listServer":{"type":"string"}}}},
                 {"name":"rc_connect_server","description":"Connect a named server of the last server list received, with that list's login, whether or not its window is open. mode additional (default) opens another connection beside the others; replace puts it in place of the active connection. The new connection becomes the selected one.","inputSchema":{"type":"object","properties":{"server":{"type":"string"},"mode":{"type":"string","enum":["additional","replace"]}},"required":["server"]}}
                 """,
             McpToolGroup.Server => """

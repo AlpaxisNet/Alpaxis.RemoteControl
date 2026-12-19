@@ -77,7 +77,7 @@ internal sealed class FakeStartWindows : IStartWindows
 
     public void ShowListServerSettings(Window? owner) => Calls.Add("ShowListServerSettings");
 
-    public Task<ConnectResult> SubmitLoginAsync(string account, string nickname)
+    public Task<ConnectResult> SubmitLoginAsync(string account, string nickname, string listServer = "")
     {
         Calls.Add("Submit:" + account + ":" + nickname);
         return Task.FromResult(SubmitResult);

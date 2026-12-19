@@ -40,8 +40,9 @@ internal interface IStartWindows
     /// <summary>Submits the login form (MCP).</summary>
     /// <param name="account">The account, or empty.</param>
     /// <param name="nickname">The nickname, or empty.</param>
+    /// <param name="listServer">The list server of the saved account to use (a part of its name or address), or empty.</param>
     /// <returns>The outcome.</returns>
-    Task<ConnectResult> SubmitLoginAsync(string account, string nickname);
+    Task<ConnectResult> SubmitLoginAsync(string account, string nickname, string listServer = "");
 
     /// <summary>Connects a server of the last server list received (MCP).</summary>
     /// <param name="serverName">The server.</param>
@@ -75,7 +76,7 @@ internal sealed class StartWindows(StartController controller) : IStartWindows
 
     public void ShowListServerSettings(Window? owner) => Controller.ShowListServerSettings(owner);
 
-    public Task<ConnectResult> SubmitLoginAsync(string account, string nickname) => Controller.SubmitLoginAsync(account, nickname);
+    public Task<ConnectResult> SubmitLoginAsync(string account, string nickname, string listServer = "") => Controller.SubmitLoginAsync(account, nickname, listServer);
 
     public Task<ConnectResult> ConnectAsync(string serverName, SessionContext? switchFor) => Controller.ConnectAsync(serverName, switchFor);
 }

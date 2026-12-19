@@ -122,11 +122,12 @@ public interface IMcpHost
     /// <returns>The state, never the password.</returns>
     Task<McpLoginState> GetLoginStateAsync();
 
-    /// <summary>Submits the login form with its saved password (<c>rc_submit_login</c>); an empty account or nickname keeps the form's value.</summary>
+    /// <summary>Submits the login form with its saved password (<c>rc_submit_login</c>); an empty account or nickname keeps the form's value; a list server picks the saved account of that name kept for it.</summary>
     /// <param name="account">The account override, or empty.</param>
     /// <param name="nickname">The nickname override, or empty.</param>
+    /// <param name="listServer">The list server of the saved account to use (a part of its name or address), or empty.</param>
     /// <returns>Success, or the message.</returns>
-    Task<McpActionResult> SubmitLoginAsync(string account, string nickname);
+    Task<McpActionResult> SubmitLoginAsync(string account, string nickname, string listServer = "");
 
     /// <summary>The server names of the server list (<c>rc_list_servers</c>).</summary>
     /// <returns>The names.</returns>
