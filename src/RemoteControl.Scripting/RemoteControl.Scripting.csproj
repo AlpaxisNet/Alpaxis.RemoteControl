@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The script language without a window: checking, formatting, completion data, find and replace, highlighting definitions. -->
+  <PropertyGroup>
+    <RootNamespace>RemoteControl.Scripting</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RemoteControl.Scripting.Tests" />
+    <!-- The class index of the script editor applies the same rule for names it may ask the server for (ClassNames). -->
+    <InternalsVisibleTo Include="RemoteControl.Ui.Scripts" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Highlighting\Gs2.xshd" LogicalName="RemoteControl.Scripting.Highlighting.Gs2.xshd" />
+    <EmbeddedResource Include="Highlighting\Ini.xshd" LogicalName="RemoteControl.Scripting.Highlighting.Ini.xshd" />
+  </ItemGroup>
+</Project>
