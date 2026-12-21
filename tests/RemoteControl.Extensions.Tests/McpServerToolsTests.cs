@@ -665,7 +665,8 @@ public sealed class McpServerToolsTests
         Assert.Equal("source", showimg.GetProperty("origin").GetString());
 
         JsonElement found = await rig.OkAsync("rc_script_help", """{"query":"*img","scope":"clientside"}""");
-        Assert.Equal(new[] { "findimg", "showimg" }, found.GetProperty("definitions").EnumerateArray().Select(item => item.GetProperty("name").GetString()).Order());
+        // The built-in Alpaxis definitions (GameObject.findimg and so on) are listed too: only the global ones come from the source file.
+        Assert.Equal(new[] { "findimg", "showimg" }, found.GetProperty("definitions").EnumerateArray().Select(item => item.GetProperty("name").GetString()!).Where(name => !name.Contains('.', StringComparison.Ordinal)).Order());
         Assert.Equal("TServerLevel.showimg(index, imageFile, x, y) - Creates an image.", found.GetProperty("definitions").EnumerateArray().Single(item => item.GetProperty("name").GetString() == "showimg").GetProperty("summary").GetString());
         Assert.Equal("echo", Assert.Single((await rig.OkAsync("rc_script_help", """{"query":"log","inDescriptions":true}""")).GetProperty("definitions").EnumerateArray()).GetProperty("name").GetString());
         Assert.Contains("No definition is named", (await rig.OkAsync("rc_script_help", """{"name":"showim"}""")).GetProperty("note").GetString());
