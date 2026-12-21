@@ -155,20 +155,52 @@ public sealed class AppPathsTests
     }
 
     [Fact]
-    public void Default_user_folder_honours_xdg_config_home()
+    public void Legacy_user_folder_honours_xdg_config_home()
     {
         if (OperatingSystem.IsWindows()) return;
         string? previous = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
         try
         {
             Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", "/xdg/config");
-            Assert.Equal("/xdg/config/GScriptRC", AppPaths.DefaultUserDirectory());
+            Assert.Equal("/xdg/config/GScriptRC", AppPaths.LegacyUserDirectory());
             Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", "relative/ignored");
-            Assert.EndsWith("/.config/GScriptRC", AppPaths.DefaultUserDirectory());
+            Assert.EndsWith("/.config/GScriptRC", AppPaths.LegacyUserDirectory());
         }
         finally
         {
             Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", previous);
+        }
+    }
+
+    [Fact]
+    public void Default_user_folder_is_under_alpaxis()
+    {
+        string expected = OperatingSystem.IsWindows() ? Path.Combine("Alpaxis", "RC") : Path.Combine(".alpaxis", "RC");
+        Assert.EndsWith(expected, AppPaths.DefaultUserDirectory());
+    }
+
+    [Fact]
+    public void Legacy_user_folder_moves_once_with_its_files()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "rc-move-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string legacy = Path.Combine(root, "GScriptRC");
+            string current = Path.Combine(root, "Alpaxis", "RC");
+            Directory.CreateDirectory(Path.Combine(legacy, "profiles"));
+            File.WriteAllText(Path.Combine(legacy, "accounts.txt"), "a");
+            File.WriteAllText(Path.Combine(legacy, "profiles", "p.txt"), "p");
+            Assert.Equal(current, AppPaths.MoveLegacyUserDirectory(legacy, current));
+            Assert.False(Directory.Exists(legacy));
+            Assert.Equal("a", File.ReadAllText(Path.Combine(current, "accounts.txt")));
+            Assert.Equal("p", File.ReadAllText(Path.Combine(current, "profiles", "p.txt")));
+            Directory.CreateDirectory(legacy);
+            Assert.Equal(current, AppPaths.MoveLegacyUserDirectory(legacy, current));
+            Assert.True(Directory.Exists(legacy));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
         }
     }
 }

@@ -10,9 +10,8 @@ namespace RemoteControl.Core;
 /// <remarks>
 /// Differences from the C++ (<c>TMain.cpp:686-704</c>, <c>TRCAccounts.cpp:219</c>, <c>TServerList.cpp:23</c>):
 /// <list type="bullet">
-/// <item>The user folder is <c>GScriptRC</c> under the user configuration folder on every system (<c>$XDG_CONFIG_HOME/GScriptRC</c> or
-/// <c>~/.config/GScriptRC</c> on Linux and macOS, <c>%LOCALAPPDATA%\GScriptRC</c> on Windows). The C++ already kept the accounts and the
-/// list-server profiles there on every system, so existing users keep them.</item>
+/// <item>The user folder is <c>%APPDATA%\Alpaxis\RC</c> on Windows and <c>~/.alpaxis/RC</c> on Linux and macOS. The earlier <c>GScriptRC</c>
+/// folder, where the C++ kept the accounts and the list-server profiles, is moved there on first start, so existing users keep them.</item>
 /// <item>On Windows the C++ kept <c>control2config.txt</c> in the program folder; the C# keeps it in the user folder and, while there is none
 /// there yet, saves the bundled defaults there (see <see cref="OptionsStore"/>).</item>
 /// <item>The C++ changed the working folder to <c>~/.local/share/GScriptRC</c> (Linux) or the program folder (Windows) and resolved relative
@@ -27,7 +26,7 @@ namespace RemoteControl.Core;
 /// </remarks>
 public sealed class AppPaths
 {
-    /// <summary>The name of the per-user folder, the same as the C++ used.</summary>
+    /// <summary>The name of the per-user folder the C++ and earlier versions used.</summary>
     public const string FolderName = "GScriptRC";
 
     /// <summary>The options file name.</summary>
@@ -48,14 +47,60 @@ public sealed class AppPaths
 
     /// <summary>The paths of the current user and the running executable.</summary>
     /// <returns>The paths the program uses.</returns>
-    public static AppPaths ForCurrentUser() => new(DefaultUserDirectory(), AppContext.BaseDirectory, Path.GetDirectoryName(Environment.ProcessPath));
+    public static AppPaths ForCurrentUser() => new(MoveLegacyUserDirectory(LegacyUserDirectory(), DefaultUserDirectory()), AppContext.BaseDirectory, Path.GetDirectoryName(Environment.ProcessPath));
 
-    /// <summary>
-    /// The per-user folder: <c>%LOCALAPPDATA%\GScriptRC</c> on Windows, otherwise <c>$XDG_CONFIG_HOME/GScriptRC</c> when that variable
-    /// holds an absolute path, else <c>~/.config/GScriptRC</c> (what GLib's <c>g_get_user_config_dir</c> gave the C++).
-    /// </summary>
+    /// <summary>The per-user folder: <c>%APPDATA%\Alpaxis\RC</c> on Windows, otherwise <c>~/.alpaxis/RC</c>.</summary>
     /// <returns>The folder path; it may not exist yet.</returns>
     public static string DefaultUserDirectory()
+    {
+        if (OperatingSystem.IsWindows())
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), "Alpaxis", "RC");
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify);
+        if (string.IsNullOrEmpty(home)) home = Environment.GetEnvironmentVariable("HOME") ?? "/tmp";
+        return Path.Combine(home, ".alpaxis", "RC");
+    }
+
+    /// <summary>Moves the earlier per-user folder to the current one when only the earlier one exists; returns the folder to use.</summary>
+    /// <param name="legacy">The earlier folder.</param>
+    /// <param name="current">The current folder.</param>
+    /// <returns>The current folder, or the earlier one when it could not be moved.</returns>
+    public static string MoveLegacyUserDirectory(string legacy, string current)
+    {
+        if (Directory.Exists(current) || !Directory.Exists(legacy))
+            return current;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(current)!);
+            try
+            {
+                Directory.Move(legacy, current);
+            }
+            catch (IOException)
+            {
+                CopyDirectory(legacy, current);
+                Directory.Delete(legacy, true);
+            }
+            return current;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return Directory.Exists(legacy) ? legacy : current;
+        }
+    }
+
+    private static void CopyDirectory(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (string file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
+        foreach (string folder in Directory.GetDirectories(from)) CopyDirectory(folder, Path.Combine(to, Path.GetFileName(folder)));
+    }
+
+    /// <summary>
+    /// The per-user folder of earlier versions: <c>%LOCALAPPDATA%\GScriptRC</c> on Windows, otherwise <c>$XDG_CONFIG_HOME/GScriptRC</c> when that
+    /// variable holds an absolute path, else <c>~/.config/GScriptRC</c>.
+    /// </summary>
+    /// <returns>The folder path; it may not exist.</returns>
+    public static string LegacyUserDirectory()
     {
         if (OperatingSystem.IsWindows())
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), FolderName);
