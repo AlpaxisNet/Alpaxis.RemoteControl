@@ -10,6 +10,25 @@ namespace RemoteControl.App.Updates;
 /// <param name="Sha256">The package's SHA-256 as hex.</param>
 internal sealed record UpdateOffer(Version Version, string Url, string Sha256);
 
+/// <summary>The steps of installing an update, in order.</summary>
+internal enum UpdatePhase
+{
+    /// <summary>The package is being downloaded.</summary>
+    Downloading,
+
+    /// <summary>The downloaded package is checked against its published hash.</summary>
+    Verifying,
+
+    /// <summary>The program file is being replaced.</summary>
+    Installing,
+}
+
+/// <summary>How far an installation is.</summary>
+/// <param name="Phase">The step.</param>
+/// <param name="Bytes">The bytes downloaded so far (while downloading).</param>
+/// <param name="Total">The size of the package when the server told it, or <c>null</c>.</param>
+internal readonly record struct UpdateProgress(UpdatePhase Phase, long Bytes = 0, long? Total = null);
+
 /// <summary>Reads the signed <c>update.json</c> of the latest release, and replaces the program file with the one it names.</summary>
 internal sealed class AppUpdater(HttpClient http, string appDirectory, string updatesDirectory, string programName, Version current, string system)
 {
@@ -52,20 +71,39 @@ internal sealed class AppUpdater(HttpClient http, string appDirectory, string up
         try { File.Delete(Path.Combine(appDirectory, programName + ".old")); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    public async Task InstallAsync(UpdateOffer offer, CancellationToken cancellation)
+    /// <summary>Downloads the package, checks its hash and replaces the program file with it.</summary>
+    /// <param name="offer">The release to install.</param>
+    /// <param name="cancellation">Cancels the installation; the program file is left as it was.</param>
+    /// <param name="progress">Told each step and, while downloading, how many bytes arrived. It is called on a thread of the pool.</param>
+    public async Task InstallAsync(UpdateOffer offer, CancellationToken cancellation, IProgress<UpdateProgress>? progress = null)
     {
         string work = Path.Combine(updatesDirectory, offer.Sha256[..16].ToLowerInvariant()), package = Path.Combine(work, programName), program = Path.Combine(appDirectory, programName);
         if (Directory.Exists(work)) Directory.Delete(work, true);
         Directory.CreateDirectory(work);
         try
         {
+            progress?.Report(new UpdateProgress(UpdatePhase.Downloading));
             await using (FileStream output = File.Create(package))
             {
-                await using Stream input = await http.GetStreamAsync(offer.Url, cancellation).ConfigureAwait(false);
-                await input.CopyToAsync(output, cancellation).ConfigureAwait(false);
+                using HttpResponseMessage response = await http.GetAsync(offer.Url, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                long? total = response.Content.Headers.ContentLength;
+                await using Stream input = await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false);
+                byte[] buffer = new byte[81920];
+                long received = 0;
+                progress?.Report(new UpdateProgress(UpdatePhase.Downloading, 0, total));
+                int read;
+                while ((read = await input.ReadAsync(buffer, cancellation).ConfigureAwait(false)) > 0)
+                {
+                    await output.WriteAsync(buffer.AsMemory(0, read), cancellation).ConfigureAwait(false);
+                    received += read;
+                    progress?.Report(new UpdateProgress(UpdatePhase.Downloading, received, total));
+                }
             }
+            progress?.Report(new UpdateProgress(UpdatePhase.Verifying));
             await using (FileStream hashed = File.OpenRead(package))
                 if (!string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(hashed, cancellation).ConfigureAwait(false)), offer.Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The downloaded package does not match its published hash.");
+            progress?.Report(new UpdateProgress(UpdatePhase.Installing));
             string old = Path.Combine(string.Equals(Path.GetPathRoot(Path.GetFullPath(work)), Path.GetPathRoot(Path.GetFullPath(appDirectory)), StringComparison.OrdinalIgnoreCase) ? work : appDirectory, programName + ".old");
             bool moved = File.Exists(program);
             if (moved) await MoveAsync(program, old, cancellation).ConfigureAwait(false);
