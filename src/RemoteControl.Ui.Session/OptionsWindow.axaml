@@ -249,6 +249,17 @@
       <TabItem Header="MCP" Name="McpTab">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="6" Spacing="4">
+            <Border Name="Gs2DocsNotice" BorderThickness="2" BorderBrush="{DynamicResource RcAccentBrush}" CornerRadius="3" Padding="8" Margin="0,0,0,4">
+              <StackPanel Spacing="4">
+                <TextBlock Text="📖 GS2 Docs for AI (optional)" FontWeight="Bold" FontSize="13" />
+                <TextBlock Classes="label" TextWrapping="Wrap"
+                           Text="A complete GScript/GS2 reference made so any AI (Claude, ChatGPT, Cursor...) can learn to program on Alpaxis: language basics, every server and client function, events and objects, GUI, 3D, shaders, particles, the .nw / .gmap / .gani formats and a machine-readable definitions.json. Attach AGENTS.md and the pages you need, then ask for GS2 code. Nothing here depends on it; it is only there if you want it." />
+                <WrapPanel ItemSpacing="6" LineSpacing="6">
+                  <Button Name="OpenGs2Docs" Content="Open the GS2 Docs on GitHub" ToolTip.Tip="https://github.com/RuanFernandes/Nullborne.GScriptDocs" />
+                  <Button Name="CopyGs2Docs" Content="Copy link" />
+                </WrapPanel>
+              </StackPanel>
+            </Border>
             <UniformGrid Columns="2">
               <CheckBox Name="mcpenabled" Content="Enable local MCP integration" />
               <CheckBox Name="mcpread" Content="Allow read-only tools" />

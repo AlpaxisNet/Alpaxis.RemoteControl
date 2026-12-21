@@ -20,6 +20,9 @@ namespace RemoteControl.Ui.Session;
 /// </summary>
 internal sealed partial class OptionsWindow : RcWindow
 {
+    /// <summary>The public repository of the GS2 reference made for AIs, shown on the MCP tab.</summary>
+    internal const string Gs2DocsUrl = "https://github.com/RuanFernandes/Nullborne.GScriptDocs";
+
     /// <summary>The choices of the away timeout (minutes), as the C++ combo offered them.</summary>
     internal static readonly int[] AwayTimeouts = [5, 15, 30, 60];
 
@@ -263,6 +266,11 @@ internal sealed partial class OptionsWindow : RcWindow
         BrowseLog.Click += Browse(async () => await FilePickers.SaveFileAsync(this, "RC chat log", Path.GetFileName(_context.App.Paths.ChatLogFile(Current)), "txt").ConfigureAwait(true), chatlogfile, OptionKeys.ChatLogFile);
         BrowseAutocomplete.Click += Browse(async () => await FilePickers.OpenFileAsync(this, "Autocomplete source").ConfigureAwait(true), autocompletesource, OptionKeys.AutocompleteSource);
         BrowseBackground.Click += Browse(async () => ImageName(await FilePickers.OpenFileAsync(this, "Background image", FilePickers.Images, _context.App.Paths.ImagesDirectory).ConfigureAwait(true)), background, OptionKeys.Background);
+        OpenGs2Docs.Click += UiSafe.Handler<RoutedEventArgs>((_, _) => _context.App.Urls.Open(Gs2DocsUrl), "Options.OpenGs2Docs");
+        CopyGs2Docs.Click += UiSafe.Handler<RoutedEventArgs>(async (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(Gs2DocsUrl).ConfigureAwait(true);
+        }, "Options.CopyGs2Docs");
         ViewAudit.Click += UiSafe.AsyncHandler<RoutedEventArgs>((_, _) => ViewAuditLogAsync(), "Options.ViewAudit");
         ClearAudit.Click += UiSafe.AsyncHandler<RoutedEventArgs>((_, _) => ClearAuditLogAsync(), "Options.ClearAudit");
     }

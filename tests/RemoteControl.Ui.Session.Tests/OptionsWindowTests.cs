@@ -42,6 +42,21 @@ public sealed class OptionsWindowTests
     }
 
     [AvaloniaFact]
+    public void The_mcp_tab_points_to_the_gs2_docs_and_opens_them_on_request()
+    {
+        using var test = new TestSession();
+        OptionsWindow window = Show(test);
+        SelectTabOf(window, TestUi.Find<Button>(window, "OpenGs2Docs"));
+        Border notice = TestUi.Find<Border>(window, "Gs2DocsNotice");
+        Assert.True(notice.IsVisible);
+
+        RemoteControl.Ui.Common.ExternalPrograms.ClearSuppressed();
+        Press(TestUi.Find<Button>(window, "OpenGs2Docs"));
+
+        Assert.Contains(RemoteControl.Ui.Common.ExternalPrograms.Suppressed, entry => entry.Contains("github.com/RuanFernandes/Nullborne.GScriptDocs", StringComparison.Ordinal));
+    }
+
+    [AvaloniaFact]
     public void Every_option_round_trips_between_its_control_and_the_store()
     {
         using var test = new TestSession(options: o => o with { SyncColors = false, SyncSyntaxTheme = false, SyncBackgroundTint = false });
