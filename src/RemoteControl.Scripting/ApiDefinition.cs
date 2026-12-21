@@ -118,7 +118,7 @@ public sealed class ApiDefinition
 /// The API definitions the editor knows: the loaded ones plus the built-in Gui classes, sorted by lower-case name, one per name.
 /// Immutable; a new set replaces the old one when loading finishes.
 /// </summary>
-public sealed class ApiDefinitionSet
+public sealed partial class ApiDefinitionSet
 {
     private readonly ApiDefinition[] definitions;
 
@@ -160,6 +160,12 @@ public sealed class ApiDefinitionSet
         ApiDefinition[] sorted = byName.Values.OrderBy(definition => definition.SearchName, StringComparer.Ordinal).ToArray();
         return new ApiDefinitionSet(sorted, any);
     }
+
+    /// <summary>As <see cref="Create"/> for what the API source or its cache gave, with the Alpaxis additions the source does not list yet (its own entries win). Nothing loaded gives the built-ins only.</summary>
+    /// <param name="loaded">The loaded definitions.</param>
+    /// <returns>The set.</returns>
+    public static ApiDefinitionSet CreateWithAlpaxis(IReadOnlyList<ApiDefinition> loaded) =>
+        Create(loaded.Count == 0 ? loaded : loaded.Concat(AlpaxisDefinitions).ToArray());
 
     /// <summary>The definition with exactly this name (case-insensitive), or null.</summary>
     /// <param name="name">The name.</param>

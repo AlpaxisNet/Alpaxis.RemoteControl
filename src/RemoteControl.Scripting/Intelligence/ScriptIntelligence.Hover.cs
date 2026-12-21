@@ -210,7 +210,7 @@ public static partial class ScriptIntelligence
                 return (null, null);
             }
 
-            if (receiver.Kind is ReceiverKind.Gui or ReceiverKind.GuiProfile or ReceiverKind.Joined && receiver.TypeName.Length > 0
+            if (receiver.Kind is ReceiverKind.Gui or ReceiverKind.GuiProfile or ReceiverKind.Joined or ReceiverKind.Class && receiver.TypeName.Length > 0
                 && FindApiMember(receiver.TypeName, word, side) is { } documented)
             {
                 return ApiHover(documented);

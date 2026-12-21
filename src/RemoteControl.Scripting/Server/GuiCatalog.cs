@@ -15,7 +15,7 @@ public static class GuiCatalog
     [
         "GuiControl", "GuiMLTextCtrl", "GuiScrollCtrl", "GuiTextCtrl", "GuiTextEditCtrl", "GuiTextListCtrl", "GuiArrayCtrl", "GuiButtonCtrl",
         "GuiBitmapCtrl", "GuiBitmapButtonCtrl", "GuiCheckBoxCtrl", "GuiContainer", "GuiWindowCtrl", "GuiCanvas", "GuiPopUpMenuCtrl",
-        "GuiShowImgCtrl", "GuiStretchCtrl", "GuiProgressCtrl", "GuiRadioCtrl",
+        "GuiShowImgCtrl", "GuiStretchCtrl", "GuiProgressCtrl", "GuiRadioCtrl", "GuiHtmlCtrl",
     ];
 
     private static readonly Lazy<IReadOnlyList<ServerMember>> Control = new(BuildControlMembers);

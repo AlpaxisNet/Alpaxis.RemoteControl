@@ -139,9 +139,9 @@ public sealed class ApiDefinitionParserTests
         Assert.Equal(new[] { "name" }, set.Find("GuiRadioCtrl")!.Parameters);
         Assert.Equal("property", set.Find("visible")!.Type);
         Assert.Null(set.Find("missing"));
-        Assert.Equal(20, ApiDefinitionSet.BuiltInDefinitions.Count);
+        Assert.Equal(21, ApiDefinitionSet.BuiltInDefinitions.Count);
         Assert.False(ApiDefinitionSet.BuiltInOnly.RemoteLoaded);
-        Assert.Equal(20, ApiDefinitionSet.BuiltInOnly.Definitions.Count);
+        Assert.Equal(21, ApiDefinitionSet.BuiltInOnly.Definitions.Count);
     }
 
     [Fact]

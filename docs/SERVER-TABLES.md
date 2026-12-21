@@ -4,9 +4,7 @@ The script editor's contextual completion, hover and checks know what the game s
 `src/RemoteControl.Scripting/Server/ServerCatalog.Data.g.cs`, written by `tools/ExtractServerTables` from the script inventory of the
 game server (`Alpaxis.Suite`, `server/docs/gs2-serverside-objects.md` and `gs2-serverside.md`). Nothing in the build or the tests needs the Suite.
 
-- Alpaxis.Suite commit: `ee155d83fc54b0529acdd0a39ed917ddfb1caaa4`
-- Still current: the two input files are the same git blobs at `ee155d83` and at the Suite's later commit `7ee640ea` (checked on 2026-12-16;
-  the later commits changed other files), so the tables do not need to be regenerated for them. Regenerating writes the new commit above.
+- Alpaxis.Suite commit: `5ea1a78508b748798a283f2ecd2c4e73a48f4d24`
 - Regenerate (against a Suite checkout on `main`; the tool only reads it):
 
 ```bash
@@ -96,3 +94,10 @@ finder. Looked at and left out: `findplayerbyid`, `findnpcbyid`, `callnpc`, `cal
 - Members created at run time (`this.x = 1;`, `getdynamicvarnames()`): they stay dynamic and are completed only from the script.
 - Members the inventory lists as missing, as needing a subsystem or as client side only: they are not in the tables.
 - The members of the classes in the gap table above, and the sides (server or client) of the events other than the globals' events.
+
+## What the tables do not come from
+
+Two more files hold what the inventory does not list, both written by hand from the Alpaxis documentation and regenerated with it:
+
+- `ServerCatalog.Alpaxis.g.cs`: the server-side additions of `docs/scripting/GSX-Server.md` of the Suite (`findrc`, `getmemstats`, `onRemoteControlLogin`, voice chat on the player, `TDiscordBot`, `TDiscordRequest`).
+- `ApiDefinition.Alpaxis.g.cs`: the client-side additions the API source does not list yet (gamepads, voice chat and recognition, shaders, lights, particle systems, `GuiHtmlCtrl`, Graal3D), taken from `docs/graalscript` of Nullborne.GScriptDocs. The API source's own entry wins when it has one.

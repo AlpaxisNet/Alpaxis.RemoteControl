@@ -41,7 +41,7 @@ public sealed record ServerMember(
 /// </summary>
 public static partial class ServerCatalog
 {
-    private static readonly Lazy<Index> Built = new(() => Index.Build(CreateData()));
+    private static readonly Lazy<Index> Built = new(() => Index.Build(CreateData().Concat(AlpaxisData()).ToArray()));
 
     /// <summary>All globals: every member whose <see cref="ServerMember.Receiver"/> is empty, events included.</summary>
     public static IReadOnlyList<ServerMember> Globals => Built.Value.Globals;

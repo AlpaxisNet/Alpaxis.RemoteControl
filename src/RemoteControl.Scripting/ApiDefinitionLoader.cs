@@ -72,7 +72,7 @@ public sealed class ApiDefinitionLoader
             if (parsed.Count > 0)
             {
                 if (!string.IsNullOrEmpty(cacheFile)) await WriteCacheAsync(cacheFile, bytes, cancellationToken).ConfigureAwait(false);
-                return new ApiLoadResult(ApiDefinitionSet.Create(parsed), ApiDefinitionOrigin.Source, null);
+                return new ApiLoadResult(ApiDefinitionSet.CreateWithAlpaxis(parsed), ApiDefinitionOrigin.Source, null);
             }
             error = "The API source contains no definitions";
         }
@@ -83,7 +83,7 @@ public sealed class ApiDefinitionLoader
             if (cached != null)
             {
                 IReadOnlyList<ApiDefinition> parsed = ApiDefinitionParser.Parse(cached);
-                if (parsed.Count > 0) return new ApiLoadResult(ApiDefinitionSet.Create(parsed), ApiDefinitionOrigin.Cache, error);
+                if (parsed.Count > 0) return new ApiLoadResult(ApiDefinitionSet.CreateWithAlpaxis(parsed), ApiDefinitionOrigin.Cache, error);
             }
         }
         return new ApiLoadResult(ApiDefinitionSet.Create(Array.Empty<ApiDefinition>()), ApiDefinitionOrigin.None, error);

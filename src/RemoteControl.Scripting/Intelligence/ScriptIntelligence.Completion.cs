@@ -409,7 +409,7 @@ public static partial class ScriptIntelligence
                 sink.Add(member.Name, MemberGroup, () => ServerMemberItem(member));
             }
 
-            if (receiver.Kind is (ReceiverKind.Gui or ReceiverKind.GuiProfile or ReceiverKind.Joined) && receiver.TypeName.Length > 0)
+            if (receiver.Kind is (ReceiverKind.Gui or ReceiverKind.GuiProfile or ReceiverKind.Joined or ReceiverKind.Class) && receiver.TypeName.Length > 0)
             {
                 foreach (ApiDefinition definition in _api.MembersOf(receiver.TypeName))
                 {
