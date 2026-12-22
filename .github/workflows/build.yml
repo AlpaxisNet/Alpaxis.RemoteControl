@@ -31,18 +31,20 @@ jobs:
       - name: Start the packaged program
         # The package itself, on a display nobody sees: it must stay up, show its login window and write its options file.
         run: |
-          export XDG_CONFIG_HOME="$RUNNER_TEMP/rc-config"
+          export HOME="$RUNNER_TEMP/rc-config"
+          mkdir -p "$HOME"
           xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
             publish/linux-x64/RemoteControl & pid=$!
             sleep 20
             kill -0 $pid || { echo "RemoteControl ended by itself"; exit 1; }
             kill $pid'
-          test -f "$XDG_CONFIG_HOME/GScriptRC/control2config.txt"
+          test -f "$HOME/.alpaxis/RC/control2config.txt"
           echo "The packaged program started and wrote its options file."
       - name: Start the packaged program headless
         # No display at all (--headless): it must stay up, write its options file and end by itself on a termination signal.
         run: |
-          export XDG_CONFIG_HOME="$RUNNER_TEMP/rc-headless"
+          export HOME="$RUNNER_TEMP/rc-headless"
+          mkdir -p "$HOME"
           unset DISPLAY WAYLAND_DISPLAY
           publish/linux-x64/RemoteControl --headless 2> "$RUNNER_TEMP/headless.log" & pid=$!
           sleep 15
@@ -53,7 +55,7 @@ jobs:
           wait $pid
           cat "$RUNNER_TEMP/headless.log"
           grep -q "runs headless" "$RUNNER_TEMP/headless.log"
-          test -f "$XDG_CONFIG_HOME/GScriptRC/control2config.txt"
+          test -f "$HOME/.alpaxis/RC/control2config.txt"
           echo "The packaged program ran headless without a display, wrote its options file and ended on SIGTERM."
       - uses: actions/upload-artifact@v7
         with:
@@ -94,7 +96,7 @@ jobs:
           $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
           $bitmap.Save((Join-Path (Get-Location) 'publish/windows-start.png'))
           Stop-Process -Id $process.Id -Force
-          $options = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'GScriptRC/control2config.txt'
+          $options = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Alpaxis/RC/control2config.txt'
           if (-not (Test-Path $options)) { throw "The program did not write its options file ($options)." }
           if ([string]::IsNullOrEmpty($title)) { throw "The program showed no window." }
           Write-Host "The packaged program started, showed '$title' and wrote its options file."
