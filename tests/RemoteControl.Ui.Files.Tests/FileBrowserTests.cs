@@ -109,7 +109,7 @@ public sealed class FileBrowserTests
         await TestUi.WaitUntilAsync(() => File.Exists(expected), what: "the downloaded file");
         Assert.Equal("GLEVNW01", File.ReadAllText(expected));
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_600_000_000).UtcDateTime, File.GetLastWriteTimeUtc(expected));
-        Assert.Contains(window.LogLines, line => line.StartsWith("Downloaded file ", StringComparison.Ordinal));
+        await TestUi.WaitUntilAsync(() => window.LogLines.Any(line => line.StartsWith("Downloaded file ", StringComparison.Ordinal)), what: "the log line of the download");
         Assert.Equal(["Download selected", "Upload file(s)", "Move selected", "Delete"], Fixture.MenuNames(window.BuildMenu(["levels/a.nw", "levels/b.nw"], false)));
         Assert.Equal(["Upload file(s)", "Rename", "Delete"], Fixture.MenuNames(window.BuildMenu(["levels"], true)));
     }
