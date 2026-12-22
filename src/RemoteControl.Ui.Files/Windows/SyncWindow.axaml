@@ -165,7 +165,7 @@
           <StackPanel Spacing="8" Margin="0,0,8,0">
             <Border Classes="frame">
               <StackPanel Spacing="6">
-                <TextBlock Classes="hint" Text="Optional SSH private key for this Git upstream. It is encrypted with AES-256-GCM in per-user GScriptRC data and decrypted only while Git runs." />
+                <TextBlock Classes="hint" Text="Optional SSH private key for this Git upstream. It is encrypted with AES-256-GCM in your user folder (Alpaxis/RC) and decrypted only while Git runs." />
                 <TextBlock x:Name="KeyStatus" />
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <Button x:Name="ImportKeyButton" Content="Import SSH key" />
