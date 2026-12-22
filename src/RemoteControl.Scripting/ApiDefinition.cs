@@ -185,7 +185,8 @@ public sealed partial class ApiDefinitionSet
 
     /// <summary>
     /// The definitions of the members of a type: those named <c>type.member</c>, found case-insensitively, each returned with the
-    /// member name alone as its name and its other fields kept, in name order.
+    /// member name alone as its name and its other fields kept, in name order. A name that carries its type and help
+    /// (<c>TSocket.error - string</c>, as the source writes some) is split into them.
     /// </summary>
     /// <param name="typeName">The type name, for example <c>GuiWindowCtrl</c>; null, empty or unknown gives an empty list.</param>
     /// <returns>The member definitions.</returns>
@@ -205,8 +206,11 @@ public sealed partial class ApiDefinitionSet
             ApiDefinition definition = definitions[index];
             if (!definition.SearchName.StartsWith(prefix, StringComparison.Ordinal)) break;
             if (definition.Name.Length <= prefix.Length) continue;
-            members.Add(new ApiDefinition(definition.Name.Substring(prefix.Length), definition.Type, definition.Parameters, definition.Returns,
-                definition.Scope, definition.Description, definition.Example));
+            string[] parts = definition.Name.Substring(prefix.Length).Split(" - ", 3, StringSplitOptions.TrimEntries);
+            bool typed = parts.Length > 1 && !parts[1].Contains(' ', StringComparison.Ordinal);
+            string help = string.Join(" - ", parts.Skip(typed ? 2 : 1));
+            members.Add(new ApiDefinition(parts[0], definition.Type, definition.Parameters, definition.Returns.Length == 0 && typed ? parts[1] : definition.Returns,
+                definition.Scope, definition.Description.Length == 0 ? help : definition.Description, definition.Example));
         }
         return members;
     }

@@ -1,5 +1,6 @@
 using System.Text;
 using RemoteControl.Scripting.Semantics;
+using RemoteControl.Scripting.Server;
 
 namespace RemoteControl.Scripting.Intelligence;
 
@@ -55,11 +56,56 @@ public static partial class ReceiverResolver
                     continue;
                 }
 
+                if (ReadValue(i + 1, chainStart) is { } read)
+                {
+                    return read;
+                }
+
                 (string type, string argument, IReadOnlyList<string> values) = Infer(i + 1);
                 return FromType(type, argument, values, _api, _model) ?? Unknown;
             }
 
             return null;
+        }
+
+        // A value that is one chain of steps from a word ("level.players[0]", "temp.list.addrow(0, "a")") and ends before a token;
+        // null for any other value, or when the chain leads to no object. Assignments are followed MaxFollowed deep.
+        private Receiver? ReadValue(int first, int before)
+        {
+            if (_followed >= MaxFollowed || !IsIdentifier(first))
+            {
+                return null;
+            }
+
+            int next = first + 1;
+            bool steps = false;
+            while (next < before)
+            {
+                if (IsOperator(next, ".") && IsIdentifier(next + 1))
+                {
+                    next += 2;
+                }
+                else if ((IsOperator(next, "(") || IsOperator(next, "[")) && Match(next) > next)
+                {
+                    next = Match(next) + 1;
+                }
+                else
+                {
+                    break;
+                }
+
+                steps = true;
+            }
+
+            if (!steps || next > before || (next < before && !IsOperator(next, ";")))
+            {
+                return null;
+            }
+
+            _followed++;
+            Receiver value = Evaluate(first, next - 1);
+            _followed--;
+            return value.Kind is ReceiverKind.None or ReceiverKind.String ? null : value;
         }
 
         // What the value that starts at a token is, read from that token as the model reads it.
@@ -108,8 +154,10 @@ public static partial class ReceiverResolver
             if (IsOperator(index + 1, "("))
             {
                 int close = Match(index + 1);
-                Receiver? found = close > index ? Finder(word, index + 1, close) : null;
-                return found is null ? (string.Empty, string.Empty, []) : (found.Kind.ToString().ToLowerInvariant(), found.Name, []);
+                bool through = IsOperator(close + 1, ".") || IsOperator(close + 1, "[");
+                return close > index && !through && Finder(word, index + 1, close) is { } found
+                    ? (ObjectTypes.OfFunction(word), found.Name, [])
+                    : (string.Empty, string.Empty, []);
             }
 
             if (ScriptModel.IsVariableScope(word) && IsOperator(index + 1, ".") && IsIdentifier(index + 2)

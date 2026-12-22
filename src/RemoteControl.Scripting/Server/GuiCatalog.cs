@@ -30,7 +30,7 @@ public static class GuiCatalog
     /// <summary>The names of the Gui control classes a script can create, <c>GuiControl</c> itself included, in the order the editor lists them.</summary>
     internal static IReadOnlyList<string> ControlTypeNames => ControlTypes;
 
-    /// <summary>Whether a name is one of the Gui control classes (<c>GuiWindowCtrl</c>, <c>GuiTextCtrl</c>...), compared without regard to case.</summary>
+    /// <summary>Whether a name is one of the Gui control classes, also one only the client's table has (<c>GuiWindowCtrl</c>, <c>GuiTextCtrl</c>...), compared without regard to case.</summary>
     /// <param name="name">The type name; null or empty gives false.</param>
     public static bool IsControlType(string name)
     {
@@ -47,7 +47,17 @@ public static class GuiCatalog
             }
         }
 
-        return false;
+        return ClientCatalog.IsControl(name);
+    }
+
+    /// <summary>The members of a Gui control: those common to every control, then those of its class.</summary>
+    /// <param name="typeName">The class of the control; one no table has gives the common members.</param>
+    public static IReadOnlyList<ServerMember> MembersOf(string typeName)
+    {
+        var members = new List<ServerMember>(ControlMembers);
+        var names = new HashSet<string>(members.Select(member => member.Name), StringComparer.OrdinalIgnoreCase);
+        members.AddRange(ClientCatalog.MembersOf(ClientCatalog.IsControl(typeName) ? typeName : ControlReceiver).Where(member => names.Add(member.Name)));
+        return members;
     }
 
     private static List<ServerMember> BuildControlMembers()
@@ -61,7 +71,13 @@ public static class GuiCatalog
             "showHint", "useOwnProfile", "vertSizing", "visible", "width", "x", "y",
         ])
         {
-            string type = name == "profile" ? ProfileReceiver : string.Empty;
+            string type = name switch
+            {
+                "profile" => ProfileReceiver,
+                "parent" => ControlReceiver,
+                "controls" => ControlReceiver + ObjectTypes.ListSuffix,
+                _ => string.Empty,
+            };
             members.Add(new ServerMember(ControlReceiver, name, ServerMemberKind.Property, [], type, "A property common to the Gui controls."));
         }
 
@@ -74,7 +90,7 @@ public static class GuiCatalog
             ("tabFirst", []),
         ])
         {
-            members.Add(new ServerMember(ControlReceiver, name, ServerMemberKind.Function, parameters, string.Empty, "A method common to the Gui controls."));
+            members.Add(new ServerMember(ControlReceiver, name, ServerMemberKind.Function, parameters, name is "getParent" or "tabFirst" ? ControlReceiver : string.Empty, "A method common to the Gui controls."));
         }
 
         return members;

@@ -145,17 +145,13 @@ public sealed class ContextCompletionTests
     }
 
     [Fact]
-    public void Client_side_server_objects_without_members_fall_back_to_the_old_engine()
+    public void The_own_object_of_a_client_script_without_members_falls_back_to_the_old_engine()
     {
         var engine = new CompletionEngine(Api);
         foreach (string textWithCaret in new[]
         {
-            "//#CLIENTSIDE\nplayer.|",
-            "//#CLIENTSIDE\nlevel.|",
-            "//#CLIENTSIDE\nfindnpc(\"x\").|",
-            "//#CLIENTSIDE\nfindweapon(\"x\").|",
             "//#CLIENTSIDE\nthis.|",
-            "//#CLIENTSIDE\nplayer.ac|",
+            "//#CLIENTSIDE\nthis.ac|",
         })
         {
             Assert.Null(Complete(textWithCaret));
@@ -169,7 +165,7 @@ public sealed class ContextCompletionTests
         }
 
         // What the script itself shows is still an answer: a variable of the scope, or the script's own functions after "this.".
-        Assert.Equal(["x"], Names("//#CLIENTSIDE\nfunction onCreated() {\n  player.x = 1;\n  player.|\n}"));
+        Assert.Contains("mine", Names("//#CLIENTSIDE\nfunction onCreated() {\n  player.mine = 1;\n  player.|\n}"));
         Assert.Contains("onCreated", Names("//#CLIENTSIDE\nfunction onCreated() {\n  this.|\n}"));
 
         // The server side is unchanged.

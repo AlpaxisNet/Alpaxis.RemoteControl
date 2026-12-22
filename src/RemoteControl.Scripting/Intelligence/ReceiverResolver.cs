@@ -47,13 +47,16 @@ public enum ReceiverKind
 
     /// <summary>The object of the script itself: <c>this</c> outside every <c>with</c> and Gui block, or <c>thiso</c>.</summary>
     This,
+
+    /// <summary>A show image (<c>TShowImg</c>): <c>findimg(...)</c>, <c>showimg(...)</c> and the like, or a variable that holds one.</summary>
+    ShowImg,
 }
 
 /// <summary>The object before a <c>.</c> or <c>::</c>, as far as the script shows it.</summary>
 /// <param name="Kind">What kind of object it is.</param>
 /// <param name="TypeName">
-/// The type, as the tables name it: <c>TServerPlayer</c>, <c>TServerNPC</c>, <c>TServerLevel</c>, <c>string</c>, <c>array</c>,
-/// <c>GuiControlProfile</c>, <c>weapon</c>; the Gui class or the class as written for <see cref="ReceiverKind.Gui"/>,
+/// The type, as the tables name it: <c>TServerPlayer</c> (<c>TPlayer</c> for <c>player</c> on the client side), <c>TServerNPC</c>, <c>TServerLevel</c>, <c>string</c>, <c>array</c>,
+/// <c>GuiControlProfile</c>, <c>TShowImg</c>, <c>weapon</c>; the Gui class or the class as written for <see cref="ReceiverKind.Gui"/>,
 /// <see cref="ReceiverKind.Class"/> and <see cref="ReceiverKind.ClassStatic"/>; for <see cref="ReceiverKind.Joined"/>, the type of
 /// the object the classes were joined to (empty when it is not known). Empty for the other kinds.
 /// </param>
@@ -80,6 +83,12 @@ public sealed record Receiver(ReceiverKind Kind, string TypeName, string Name, I
     /// (<see cref="ScriptModel.MembersVisibleAt"/> at the dot).
     /// </summary>
     public string Scope { get; init; } = string.Empty;
+
+    /// <summary>
+    /// For <see cref="ReceiverKind.Array"/>, what its elements are, as the model names types (<c>player</c>, <c>npc</c>, a class name);
+    /// empty when it is not known, and for the other kinds.
+    /// </summary>
+    public string ElementType { get; init; } = string.Empty;
 }
 
 /// <summary>
@@ -159,8 +168,10 @@ public static partial class ReceiverResolver
     /// <summary>
     /// The members the server and Gui tables give a receiver. On the server side: the members of the player, NPC or level type
     /// (or of a type of the tables made with <c>new</c>), with those every object has (<c>T\u0047raalVar</c>), which are also all that
-    /// a weapon and the script's own object get from the tables. On the client side the server's objects give nothing. The
-    /// members of strings, arrays, Gui controls and profiles come on both sides. An object of a class the tables do not have,
+    /// a weapon and the script's own object get from the tables. On the client side players, NPCs, weapons and levels have the
+    /// members of the client's classes, and the script's own object gives nothing. The
+    /// members of strings, arrays, Gui controls with what they return, profiles, show images and particle emitters come on both sides; a
+    /// socket has those of its side. An object of a class the tables do not have,
     /// server variables, <see cref="ReceiverKind.ClassStatic"/> and <see cref="ReceiverKind.None"/> give nothing.
     /// </summary>
     /// <param name="receiver">The receiver.</param>
@@ -183,13 +194,15 @@ public static partial class ReceiverResolver
             bool server = side == ScriptSide.Server;
             return receiver.Kind switch
             {
-                ReceiverKind.Gui => GuiCatalog.ControlMembers,
+                ReceiverKind.Gui => GuiCatalog.MembersOf(receiver.TypeName ?? string.Empty),
                 ReceiverKind.GuiProfile => GuiCatalog.ProfileMembers,
+                ReceiverKind.ShowImg => ShowImageCatalog.Members,
                 ReceiverKind.String => ServerCatalog.MembersOf("string"),
                 ReceiverKind.Array => ServerCatalog.MembersOf("array"),
-                ReceiverKind.Player => server ? WithObjectMembers(PlayerType) : [],
-                ReceiverKind.Npc => server ? WithObjectMembers(NpcType) : [],
-                ReceiverKind.Level => server ? WithObjectMembers(LevelType) : [],
+                ReceiverKind.Player => server ? WithObjectMembers(PlayerType) : ClientCatalog.MembersOf(receiver.TypeName ?? string.Empty),
+                ReceiverKind.Npc => server ? WithObjectMembers(NpcType) : ClientCatalog.MembersOf(NpcType),
+                ReceiverKind.Level => server ? WithObjectMembers(LevelType) : ClientCatalog.MembersOf(LevelType),
+                ReceiverKind.Weapon when !server => ClientCatalog.MembersOf(ObjectTypes.ClientClassOf("weapon")),
                 ReceiverKind.Weapon or ReceiverKind.This => server ? ServerCatalog.MembersOf(ObjectType) : [],
                 ReceiverKind.Class or ReceiverKind.Joined => MembersOfType(receiver.TypeName ?? string.Empty, server),
                 _ => [],
@@ -213,12 +226,18 @@ public static partial class ReceiverResolver
         // Only a Gui control class is a control: "new GuiHelpers()" may well be an object of a class or a template.
         if (GuiCatalog.IsControlType(typeName))
         {
-            return GuiCatalog.ControlMembers;
+            return GuiCatalog.MembersOf(typeName);
         }
 
         if (typeName.Equals("string", StringComparison.OrdinalIgnoreCase) || typeName.Equals("array", StringComparison.OrdinalIgnoreCase))
         {
             return ServerCatalog.MembersOf(typeName);
+        }
+
+        // What a control returns, a particle emitter, a socket. The server has a socket of its own.
+        if (ClientCatalog.Has(typeName) && !(server && ServerCatalog.MembersOf(typeName).Count > 0))
+        {
+            return ClientCatalog.MembersOf(typeName);
         }
 
         // An object of a class (or joined to classes) whose type the tables do not have gets nothing from them: what it has comes
@@ -272,22 +291,30 @@ public static partial class ReceiverResolver
             return Unknown;
         }
 
+        if (ObjectTypes.ElementOf(type) is { Length: > 0 } element)
+        {
+            return Make(ReceiverKind.Array, "array") with { ElementType = element };
+        }
+
         return ScriptModel.FoldName(type) switch
         {
             "number" or "bool" or "boolean" or "nil" or "null" or "integer" or "int" or "float" or "object" => Unknown,
             "string" => Make(ReceiverKind.String, "string", values is { Count: 1 } ? Short(values[0]) : string.Empty),
             "array" => Make(ReceiverKind.Array, "array"),
             "player" => Make(ReceiverKind.Player, PlayerType, Short(argument)),
+            "tplayer" => Make(ReceiverKind.Player, ClientCatalog.OwnPlayerType),
             "npc" => Make(ReceiverKind.Npc, NpcType, Short(argument)),
             "weapon" => Make(ReceiverKind.Weapon, "weapon", Short(argument)),
             "level" => Make(ReceiverKind.Level, LevelType, Short(argument)),
+            "showimg" or "tshowimg" => Make(ReceiverKind.ShowImg, ShowImageCatalog.TypeName),
             _ => FromTypeName(type, api, model),
         };
     }
 
     // The object "new Name(...)" makes: an object of the class an import of the script brings the type from (the server joins it
     // to the class and calls the class's constructor, before any type of its own), a profile, a Gui control (a known one, or a Gui
-    // name the API has members for), or an object of a class of that name.
+    // name the API has members for), an object of a class of the client's or the server's own (which has no script of that name to
+    // read), or an object of a class of that name.
     private static Receiver FromTypeName(string type, ApiDefinitionSet api, ScriptModel? model)
     {
         if (type.Length is 0 or > MaxNameLength)
@@ -311,7 +338,7 @@ public static partial class ReceiverResolver
             return Make(ReceiverKind.Gui, type);
         }
 
-        return Make(ReceiverKind.Class, type, type);
+        return ClientCatalog.Has(type) ? Make(ReceiverKind.Class, type) : Make(ReceiverKind.Class, type, type);
     }
 
     // The object of a Gui block: a profile for "new GuiControlProfile", else a control of the class written (GuiControl when

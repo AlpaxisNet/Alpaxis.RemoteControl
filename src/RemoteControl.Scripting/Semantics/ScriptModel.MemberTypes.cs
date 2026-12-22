@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 
+using RemoteControl.Scripting.Server;
+
 namespace RemoteControl.Scripting.Semantics;
 
 // Step 2 of the members: the ledger of members found so far and the reasoner that fills it. Every guess looks at one token (and
@@ -111,7 +113,8 @@ public sealed partial class ScriptModel
         public Dictionary<string, string>?[] ParameterTypes { get; }
 
         // Goes over the accesses in text order. Each assignment overwrites what the member was believed to hold, also with
-        // "nothing known"; a for loop over a member with strings makes the loop variable a string with those values.
+        // "nothing known"; a for loop over a member with strings makes the loop variable a string with those values, and one over
+        // a list of known elements one of them.
         public void Settle(List<AccessSite> accesses)
         {
             foreach (AccessSite access in accesses)
@@ -130,6 +133,7 @@ public sealed partial class ScriptModel
                     looped = list;
                 }
 
+                string element = access.ListStart >= 0 ? ObjectTypes.ElementOf(GuessAt(access.ListStart, access.Where).Type) : string.Empty;
                 string scope = FoldName(_view[access.Head].Text);
                 foreach (string name in names)
                 {
@@ -147,6 +151,10 @@ public sealed partial class ScriptModel
                     if (looped is { Values.Count: > 0 })
                     {
                         entry.Take(new Guess("string", string.Empty, looped.Values));
+                    }
+                    else if (element.Length > 0)
+                    {
+                        entry.Take(Guess.Of(element));
                     }
                 }
             }
@@ -287,38 +295,99 @@ public sealed partial class ScriptModel
                 return Guess.Of("nil");
             }
 
-            if (_view.IsSymbol(index + 1, "("))
+            // The first part: a finder, "scope.name", a parameter, a scope that is an object, or a global list.
+            Guess guess;
+            int next = index + 1;
+            bool certain = true;
+            bool client = spot.Side == ScriptSide.Client;
+            if (_view.IsSymbol(next, "("))
             {
-                return FinderGuess(word, index + 1);
+                guess = FinderGuess(word, next);
+                next = _view.PartnerOf(next) + 1;
+                if (next == 0)
+                {
+                    return guess;
+                }
+            }
+            else if (IsVariableScope(word) && _view.IsSymbol(next, "."))
+            {
+                bool call = _view.IsName(index + 2) && _view.IsSymbol(index + 3, "(");
+                string type = _view.IsName(index + 2) ? ObjectTypes.OfMember(ScopeObject(word), FoldName(_view[index + 2].Text), call, client) : string.Empty;
+                if (type.Length > 0)
+                {
+                    guess = Guess.Of(type);
+                    next = call ? _view.PartnerOf(index + 3) + 1 : index + 3;
+                    certain = false;
+                }
+                else if (MemberAt(index, spot, out int end) is { } copied && !_view.IsSymbol(end + 1, "("))
+                {
+                    guess = new Guess(copied.Type, copied.Argument, copied.Values);
+                    next = end + 1;
+                }
+                else
+                {
+                    return Guess.Nothing;
+                }
+            }
+            else if (spot.Function >= 0 && _model._functions[spot.Function].Parameters.Any(parameter => FoldName(parameter) == word))
+            {
+                guess = ParameterTypes[spot.Function] is { } typed && typed.TryGetValue(word, out string? known) ? Guess.Of(known) : Guess.Nothing;
+            }
+            else
+            {
+                guess = Guess.Of(word == "player" && client ? ClientCatalog.OwnPlayerType : word is "player" or "level" ? word : ObjectTypes.OfVariable(word));
+                certain = false;
             }
 
-            if (IsVariableScope(word) && _view.IsSymbol(index + 1, "."))
-            {
-                // A copy of a member as a whole; reaching through it ("temp.a.b", "temp.a()", "temp.a[0]") says nothing.
-                MemberEntry? copied = MemberAt(index, spot, out int end);
-                bool through = _view.IsSymbol(end + 1, ".") || _view.IsSymbol(end + 1, "(") || _view.IsSymbol(end + 1, "[");
-                return copied is not null && !through ? new Guess(copied.Type, copied.Argument, copied.Values) : Guess.Nothing;
-            }
-
-            // A bare parameter of the function around, typed by a call.
-            if (_view.IsSymbol(index + 1, ".") || _view.IsSymbol(index + 1, "[") || spot.Function < 0)
-            {
-                return Guess.Nothing;
-            }
-
-            return ParameterTypes[spot.Function] is { } typed && typed.TryGetValue(word, out string? type) ? Guess.Of(type) : Guess.Nothing;
+            return Follow(guess, next, certain, client);
         }
 
-        // The finders of the server's inventory (the names the receiver resolver knows); findplayersbyguild gives a list.
-        private Guess FinderGuess(string word, int open) => word switch
+        // What the steps after a value (".name", ".name(...)", "[...]") lead to. A value reached through steps, or that is not
+        // "certain", counts only when nothing is done with it ("level.players[0] == player" is no player).
+        private Guess Follow(Guess guess, int next, bool certain, bool client)
         {
-            "findplayer" or "findplayer2" or "findplayerbycommunityname" or "findplayerbyid" => Guess.Of("player"),
-            "findnpc" or "findnpcbyid" or "findnpcbyname" => new Guess("npc", OnlyStringArgument(open), EmptyValues),
-            "findplayersbyguild" => Guess.Of("array"),
-            "findweapon" => new Guess("weapon", OnlyStringArgument(open), EmptyValues),
-            "findlevel" => new Guess("level", OnlyStringArgument(open), EmptyValues),
-            _ => Guess.Nothing,
+            while (next > 0 && guess.Type.Length > 0)
+            {
+                _pulse.Beat();
+                if (_view.IsSymbol(next, "["))
+                {
+                    guess = Guess.Of(ObjectTypes.ElementOf(guess.Type));
+                    next = _view.PartnerOf(next) + 1;
+                }
+                else if (_view.IsSymbol(next, ".") && _view.IsName(next + 1))
+                {
+                    bool call = _view.IsSymbol(next + 2, "(");
+                    guess = Guess.Of(ObjectTypes.OfMember(guess.Type, FoldName(_view[next + 1].Text), call, client));
+                    next = call ? _view.PartnerOf(next + 2) + 1 : next + 2;
+                }
+                else
+                {
+                    bool done = !_view.Has(next) || _view[next].Kind != Gs2TokenKind.Operator || _view[next].Text is ";" or "," or ")" or "]" or "}";
+                    return certain || done ? guess : Guess.Nothing;
+                }
+
+                certain = false;
+            }
+
+            return Guess.Nothing;
+        }
+
+        // The object a scope word is, as ObjectTypes names it; empty for one that only holds variables.
+        private static string ScopeObject(string scope) => scope switch
+        {
+            "player" or "level" => scope,
+            "this" or "thiso" => "this",
+            _ => string.Empty,
         };
+
+        // The functions whose object is known, with the literal name given to those that find one object by it.
+        private Guess FinderGuess(string word, int open)
+        {
+            string type = ObjectTypes.OfFunction(word);
+            return type is "weapon" or "level" || (type == "npc" && word != "putnpc2")
+                ? new Guess(type, OnlyStringArgument(open), EmptyValues)
+                : Guess.Of(type);
+        }
 
         // The text of the first argument of a call when that argument is one string and nothing more.
         private string OnlyStringArgument(int open)

@@ -101,3 +101,12 @@ Two more files hold what the inventory does not list, both written by hand from 
 
 - `ServerCatalog.Alpaxis.g.cs`: the server-side additions of `docs/scripting/GSX-Server.md` of the Suite (`findrc`, `getmemstats`, `onRemoteControlLogin`, voice chat on the player, `TDiscordBot`, `TDiscordRequest`).
 - `ApiDefinition.Alpaxis.g.cs`: the client-side additions the API source does not list yet (gamepads, voice chat and recognition, shaders, lights, particle systems, `GuiHtmlCtrl`, Graal3D), taken from `docs/graalscript` of Nullborne.GScriptDocs. The API source's own entry wins when it has one.
+
+Four more hold what the Alpaxis client and server register in code, read from Alpaxis.Suite (the commit is in the file or its comment):
+
+- `ClientCatalog.Data.cs`: the client's objects: `TPlayer` (what `player` is there), `TServerPlayer` (the other players), `TServerNPC`, `TServerWeapon`, `TServerLevel` and what a level holds, the Gui controls and what they return (rows, tree nodes, animations), `THTTPRequest`, `TDrawingPanel`, `TTileMap` with its parts, `TSocket`, `TParticleEmitter` and `TParticleModifier`.
+- `ShowImageCatalog.cs`: `TShowImg`, what `findimg` and the show functions return.
+- `ServerCatalog.Socket.cs`: the server's `TSocket`.
+- `ServerCatalog.Requests.cs`: the server's `THTTPRequest`, `TCURLRequest`, `TSQLRequest` and `TDrawingPanel`.
+
+`ObjectTypes.cs` says which object a function, a list or a member gives where the help only says "object" (`level.players` holds players, `putnpc2` returns an NPC).

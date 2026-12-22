@@ -131,7 +131,7 @@ public sealed class ScriptModelMembersTests
     [InlineData("temp.v = findplayerbyid(3);", "player", "")]
     [InlineData("temp.v = findplayerbycommunityname(\"c\");", "player", "")]
     // A list of players, not a player; and a name that only starts like a finder is not one.
-    [InlineData("temp.v = findplayersbyguild(\"g\", \"\");", "array", "")]
+    [InlineData("temp.v = findplayersbyguild(\"g\", \"\");", "player[]", "")]
     [InlineData("temp.v = findplayerfoo(\"a\");", "", "")]
     [InlineData("temp.v = findnpcfoo(\"a\");", "", "")]
     [InlineData("temp.v = findnpc(\"n\");", "npc", "n")]

@@ -474,12 +474,11 @@ public sealed class ContextHoverTests
 
         Assert.Contains("inherit all functions", Text("function onCreated() { this.jo|in(\"x\"); }"), StringComparison.Ordinal);
 
-        // The client part has another player: the server's tables do not describe it. What the script writes of it is a variable.
+        // The client part has another player, which the client's tables describe: it has no destroy().
         Assert.Null(Hover("//#CLIENTSIDE\nfunction onCreated() { player.dest|roy(); }"));
         string client = Text("//#CLIENTSIDE\nfunction onCreated() { player.acc|ount; }");
-        Assert.StartsWith("player.account", client, StringComparison.Ordinal);
-        Assert.DoesNotContain("TServerPlayer", client, StringComparison.Ordinal);
-        Assert.DoesNotContain("Read-only", client, StringComparison.Ordinal);
+        Assert.StartsWith("account", client, StringComparison.Ordinal);
+        Assert.Contains("TServerPlayer", client, StringComparison.Ordinal);
     }
 
     [Fact]

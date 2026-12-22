@@ -12,8 +12,9 @@ namespace RemoteControl.Scripting.Semantics;
 /// <param name="Type">
 /// What the last assignment in the text gave (or a <c>for</c> loop over a list with values): an empty text when nothing is known
 /// or the last assignment cannot be typed, <c>string</c>, <c>number</c>,
-/// <c>bool</c>, <c>array</c>, <c>nil</c>, <c>player</c>, <c>npc</c>, <c>weapon</c>, <c>level</c>, or the class or Gui type written
-/// after <c>new</c>.
+/// <c>bool</c>, <c>array</c>, <c>nil</c>, <c>player</c>, <c>npc</c>, <c>weapon</c>, <c>level</c>, <c>showimg</c>, the class or Gui type written
+/// after <c>new</c>, or the class of what an object returns; a list whose elements are known is their type with <c>[]</c>
+/// (<c>player[]</c>).
 /// </param>
 /// <param name="TypeArgument">The string given to <c>findnpc</c>, <c>findweapon</c> or <c>findlevel</c> when it is a literal; otherwise an empty text.</param>
 /// <param name="Values">The literal strings the member is known to hold (at most 128, each at most 512 characters).</param>
@@ -40,7 +41,7 @@ public sealed record MemberInfo(
 //  2. a reasoner that settles the accesses in text order, types the parameters from the calls, then settles the accesses once
 //     more so that a member assigned from a parameter gets the parameter's type (ScriptModel.MemberTypes.cs);
 //  3. the freezing of the result into the lists and tables below.
-// The reasoner only looks at the first token of what is assigned; there is no flow analysis, and every loop is bounded.
+// The reasoner only looks at the first token of what is assigned and the steps after it; there is no flow analysis, and every loop is bounded.
 public sealed partial class ScriptModel
 {
     /// <summary>The most members kept.</summary>

@@ -288,7 +288,7 @@ public static partial class ScriptIntelligence
 
             AddObject(sink, receiver, side, general: false);
 
-            // The server's objects have no members in the tables on the client side (a client "player" is another object).
+            // The script's own object has members in the tables on the server side only (on the client it may be an NPC, a weapon or a level).
             // When nothing else was found either, this layer knows nothing there: the old completion answers.
             if (sink.Count == 0 && IsEmptyOnlyBySide(receiver, side))
             {
@@ -303,7 +303,7 @@ public static partial class ScriptIntelligence
         {
             string name = receiver.Scope.Length > 0 ? receiver.Scope
                 : receiver.Kind is ReceiverKind.Class or ReceiverKind.ClassStatic && receiver.Name.Length > 0 ? receiver.Name
-                : receiver.Kind is ReceiverKind.Gui or ReceiverKind.GuiProfile or ReceiverKind.Joined && receiver.TypeName.Length > 0 ? receiver.TypeName
+                : receiver.Kind is ReceiverKind.Gui or ReceiverKind.GuiProfile or ReceiverKind.Joined or ReceiverKind.Class && receiver.TypeName.Length > 0 ? receiver.TypeName
                 : receiver.Kind.ToString();
             return name.ToLowerInvariant();
         }
@@ -399,16 +399,12 @@ public static partial class ScriptIntelligence
             return Result(sink, prefixStart, typed);
         }
 
-        // What an object offers: the members the tables give it, the members of its Gui type in the API, and the functions of
+        // What an object offers: the members of its type in the API (as the hover, which has more to say about them), those the
+        // tables give it, and the functions of
         // the classes it was made from or joined to, or of its weapon or NPC script. In the general context the script's own
         // functions are added by the caller.
         private void AddObject(Sink sink, Receiver receiver, ScriptSide side, bool general)
         {
-            foreach (ServerMember member in ReceiverResolver.ServerMembers(receiver, side))
-            {
-                sink.Add(member.Name, MemberGroup, () => ServerMemberItem(member));
-            }
-
             if (receiver.Kind is (ReceiverKind.Gui or ReceiverKind.GuiProfile or ReceiverKind.Joined or ReceiverKind.Class) && receiver.TypeName.Length > 0)
             {
                 foreach (ApiDefinition definition in _api.MembersOf(receiver.TypeName))
@@ -418,6 +414,11 @@ public static partial class ScriptIntelligence
                         sink.Add(definition.Name, MemberGroup, () => ApiItem(definition, member: true));
                     }
                 }
+            }
+
+            foreach (ServerMember member in ReceiverResolver.ServerMembers(receiver, side))
+            {
+                sink.Add(member.Name, MemberGroup, () => ServerMemberItem(member));
             }
 
             switch (receiver.Kind)

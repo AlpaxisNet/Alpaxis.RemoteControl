@@ -16,6 +16,7 @@ public static partial class ReceiverResolver
     private const int MaxDynamicNames = 128;
     private const int MaxValueLength = 512;
     private const int MaxCombineSteps = 4096;
+    private const int MaxFollowed = 8;
 
     // ChainStart: nothing before the dot can have members / something is there but cannot be followed.
     private const int NoChain = -1;
@@ -37,6 +38,9 @@ public static partial class ReceiverResolver
         private readonly int _at;
         private readonly int _depth;
         private readonly ScriptSide _side;
+
+        // How many assignments are being followed, one inside the other.
+        private int _followed;
 
         private ChainReader(IntelligenceContext context, string text, int baseOffset, int at, int depth)
         {
@@ -231,6 +235,20 @@ public static partial class ReceiverResolver
             Receiver current = Primary(first, last, out int position);
             while (position <= last && current.Kind != ReceiverKind.None)
             {
+                // "list[...]": an element, when it is known what the list holds.
+                if (IsOperator(position, "["))
+                {
+                    int end = Match(position);
+                    if (end < 0 || end > last || current.ElementType.Length == 0)
+                    {
+                        return Unknown;
+                    }
+
+                    current = FromType(current.ElementType, null, null, _api, model: null) ?? Unknown;
+                    position = end + 1;
+                    continue;
+                }
+
                 if (!IsOperator(position, ".") || position + 1 > last || !IsIdentifier(position + 1))
                 {
                     return Unknown;
@@ -358,12 +376,15 @@ public static partial class ReceiverResolver
                 return Finder(word, first + 1, close) ?? Unknown;
             }
 
-            return FromType(_model.TypeOfParameter(written, _at), null, null, _api, _model) ?? Unknown;
+            // A parameter hides the global list of the same name ("players", "npcs").
+            bool isParameter = _model.FunctionAt(_at)?.Parameters.Contains(written, StringComparer.OrdinalIgnoreCase) == true;
+            string type = isParameter ? _model.TypeOfParameter(written, _at) : ObjectTypes.OfVariable(word);
+            return FromType(type, null, null, _api, _model) ?? Unknown;
         }
 
         private Receiver ScopeReceiver(string word) => word switch
         {
-            "player" => Make(ReceiverKind.Player, PlayerType) with { Scope = word },
+            "player" => Make(ReceiverKind.Player, _side == ScriptSide.Client ? ClientCatalog.OwnPlayerType : PlayerType) with { Scope = word },
             "level" => Make(ReceiverKind.Level, LevelType) with { Scope = word },
             "server" or "serverr" or "serveroptions" => Make(ReceiverKind.Server, string.Empty) with { Scope = word },
             "this" => ThisOf(_context, _at, _depth) with { Scope = word },
@@ -390,47 +411,39 @@ public static partial class ReceiverResolver
                 ?? Unknown;
         }
 
-        // "findplayer(...)" and the other finders, with the literal they are given; null for another function.
+        // "findplayer(...)" and the other functions whose object is known, with the literal they are given; null for another function.
         private Receiver? Finder(string word, int open, int close)
         {
-            ReceiverKind kind = word switch
-            {
-                "findplayersbyguild" => ReceiverKind.Array,
-                "findplayer" or "findplayer2" or "findplayerbycommunityname" or "findplayerbyid" => ReceiverKind.Player,
-                "findnpc" or "findnpcbyid" or "findnpcbyname" => ReceiverKind.Npc,
-                "findweapon" => ReceiverKind.Weapon,
-                "findlevel" => ReceiverKind.Level,
-                _ => ReceiverKind.None,
-            };
-            if (kind == ReceiverKind.None)
-            {
-                return null;
-            }
-
             string argument = string.Empty;
             if (open + 1 < close && _tokens[open + 1].Kind == Gs2TokenKind.String && (open + 2 == close || IsOperator(open + 2, ",")))
             {
                 argument = Short(StringValue(_tokens[open + 1]));
             }
 
-            return kind switch
-            {
-                ReceiverKind.Player => Make(kind, PlayerType, argument),
-                ReceiverKind.Npc => Make(kind, NpcType, argument),
-                ReceiverKind.Weapon => Make(kind, "weapon", argument),
-                ReceiverKind.Array => Make(kind, "array"),
-                _ => Make(kind, LevelType, argument),
-            };
+            return FromType(ObjectTypes.OfFunction(word), argument, null, _api, model: null);
         }
+
+        // The word ObjectTypes knows the type of an object by.
+        private static string TypeWord(Receiver owner) => owner.Kind switch
+        {
+            ReceiverKind.Player => owner.TypeName == ClientCatalog.OwnPlayerType ? owner.TypeName : "player",
+            ReceiverKind.Npc => "npc",
+            ReceiverKind.Level => "level",
+            ReceiverKind.Weapon => "weapon",
+            ReceiverKind.ShowImg => "showimg",
+            ReceiverKind.This => "this",
+            ReceiverKind.Gui or ReceiverKind.Class => owner.TypeName,
+            _ => string.Empty,
+        };
 
         // What a member of an object is, from the tables of its type: "known" when the tables have the member.
         private Receiver TableMember(Receiver owner, string name, bool call, out bool known)
         {
             known = false;
-            if (!call && owner.Kind is ReceiverKind.Player or ReceiverKind.Npc && name.Equals("level", StringComparison.OrdinalIgnoreCase))
+            if (ObjectTypes.OfMember(TypeWord(owner), ScriptModel.FoldName(name), call, _side == ScriptSide.Client) is { Length: > 0 } type)
             {
                 known = true;
-                return Make(ReceiverKind.Level, LevelType);
+                return FromType(type, null, null, _api, model: null) ?? Unknown;
             }
 
             foreach (ServerMember member in ServerMembers(owner, _side))

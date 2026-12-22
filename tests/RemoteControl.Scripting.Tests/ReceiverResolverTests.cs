@@ -435,7 +435,8 @@ public sealed class ReceiverResolverTests
         Assert.Contains(server, member => member.Name == "join");
         Assert.DoesNotContain(server, member => member.Receiver.Length == 0);
         Assert.Equal(server.Count, server.Select(member => member.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.Empty(ReceiverResolver.ServerMembers(player, ScriptSide.Client));
+        Assert.Contains(ReceiverResolver.ServerMembers(player, ScriptSide.Client), member => member.Name == "account");
+        Assert.DoesNotContain(ReceiverResolver.ServerMembers(player, ScriptSide.Client), member => member.Name == "join");
 
         Assert.Contains(ReceiverResolver.ServerMembers(Known("findnpc(\"a\").|"), ScriptSide.Server), member => member.Receiver == "TServerNPC");
         Assert.Contains(ReceiverResolver.ServerMembers(Known("level.|"), ScriptSide.Server), member => member.Receiver == "TServerLevel");
