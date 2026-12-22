@@ -289,7 +289,8 @@ public sealed class SessionChatAndPlayerTests
         (RcSession session, FakeConnection client) = await ConnectAsync(server);
         using (session)
         {
-            // The login's own request for the account's rights comes first (MyRightsTests).
+            // The login's own requests for the account's rights, one per engine name, come first (MyRightsTests).
+            await client.WaitForPacketAsync(ClientPacketId.SendText, packet => packet.Text.StartsWith("GameEngine,getmyrights", StringComparison.Ordinal));
             await client.WaitForPacketAsync(ClientPacketId.SendText, packet => packet.Text.StartsWith("\u0047raalEngine,getmyrights", StringComparison.Ordinal));
             Assert.True(await session.RequestBanHistoryAsync("Bob").Within());
             Assert.Equal("\u0047raalEngine,lister,getbanhistory,Bob", (await client.WaitForPacketAsync(ClientPacketId.SendText)).Text);

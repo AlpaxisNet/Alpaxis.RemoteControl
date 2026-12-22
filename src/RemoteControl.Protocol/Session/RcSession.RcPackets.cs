@@ -528,11 +528,14 @@ public sealed partial class RcSession
         return parts;
     }
 
+    /// <summary>Whether a text names the engine as its receiver: <c>GameEngine</c>, or the name servers from before it use.</summary>
+    private static bool IsEngineName(string name) => name is "GameEngine" or "\u0047raalEngine";
+
     private void HandleServerText(string message)
     {
         string untokenized = CommaText.Untokenize(message.Replace('\u0001', '\n'));
         List<string> parts = SplitParts(untokenized);
-        bool handled = parts.Count >= 2 && parts[0] == "\u0047raalEngine";
+        bool handled = parts.Count >= 2 && IsEngineName(parts[0]);
         if (handled)
         {
             switch (parts[1])
@@ -638,7 +641,7 @@ public sealed partial class RcSession
                 string account = parts.Count > 3 ? parts[3] : pending;
                 string computerId = parts.Count > 4 ? parts[4] : string.Empty;
                 string details = parts.Count > 5 ? string.Join('\n', parts.Skip(5)) : string.Empty;
-                if (account == "\u0047raalEngine" && computerId == "0" && pending.Length > 0)
+                if (IsEngineName(account) && computerId == "0" && pending.Length > 0)
                 {
                     account = pending;
                     computerId = string.Empty;

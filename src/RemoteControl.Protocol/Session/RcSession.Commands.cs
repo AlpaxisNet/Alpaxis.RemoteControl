@@ -201,9 +201,12 @@ public sealed partial class RcSession
     /// <inheritdoc />
     public Task<bool> RequestBanTypesAsync() => Run(() => SendListerTextNow("bantypes", null, ClientPacketId.RequestText), false);
 
-    /// <summary>Sends <c>\u0047raalEngine,getmyrights,""</c> as a <c>sendtext</c> (the server reads it only there). On the context.</summary>
+    /// <summary>
+    /// Sends <c>GameEngine,getmyrights,""</c> as a <c>sendtext</c> (the server reads it only there), and the same under the older name:
+    /// a server answers the one with the name it knows and ignores the other. On the context.
+    /// </summary>
     private Task<bool> SendMyRightsRequestNow() =>
-        SendRcNow(ClientPacketId.SendText, writer => writer.WriteText(Tokenized("\u0047raalEngine", "getmyrights", string.Empty)));
+        SendRcNow(new[] { "GameEngine", "\u0047raalEngine" }.Select(name => Frames.Packet((int)ClientPacketId.SendText, new PacketWriter().WriteText(Tokenized(name, "getmyrights", string.Empty)).ToArray())).ToArray());
 
     /// <inheritdoc />
     public Task<bool> RequestMyRightsAsync() => Run(SendMyRightsRequestNow, false);
