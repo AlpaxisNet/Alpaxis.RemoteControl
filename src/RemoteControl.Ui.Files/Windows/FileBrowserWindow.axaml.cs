@@ -413,9 +413,13 @@ internal sealed partial class FileBrowserWindow : RcWindow, IFileDropTarget
         var selected = SelectedRows().ToArray();
         var next = Rows.ToList();
         next.Sort(Comparer);
+        Vector? offset = FileList.Scroll?.Offset;
         Apply(Rows, next);
         foreach (FileRow row in selected)
             if (FileList.SelectedItems is { } items && !items.Contains(row)) items.Add(row);
+        // Moving the rows can reset the offset of a list barely longer than its view: put it back once they are laid out.
+        FileList.UpdateLayout();
+        if (offset is { } position && FileList.Scroll is { } scroll) scroll.Offset = position;
         if (_modern) RebuildModernItems();
     }
 

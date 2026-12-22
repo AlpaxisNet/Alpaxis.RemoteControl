@@ -97,7 +97,7 @@
                       <Button x:Name="SortModified" Classes="header" Grid.Column="3" Content="Modified" Width="{DynamicResource File3}" />
                     </Grid>
                   </Border>
-                  <ListBox x:Name="FileList" SelectionMode="Multiple" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                  <ListBox x:Name="FileList" SelectionMode="Multiple" AutoScrollToSelectedItem="False" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Auto">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="local:FileRow">
                         <StackPanel Orientation="Horizontal" Background="Transparent">
