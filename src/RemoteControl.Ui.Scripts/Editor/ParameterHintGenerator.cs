@@ -1,8 +1,10 @@
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
 using RemoteControl.Scripting;
 using RemoteControl.Scripting.Intelligence;
+using LogicalDirection = AvaloniaEdit.Document.LogicalDirection;
 
 namespace RemoteControl.Ui.Scripts;
 
@@ -117,6 +119,7 @@ internal sealed class ParameterHintGenerator : VisualLineElementGenerator
 /// </summary>
 internal sealed class ParameterHintElement : FormattedTextElement
 {
+    private readonly string _text;
     private readonly IBrush _foreground;
     private readonly VisualLine _line;
     private readonly TextDocument _document;
@@ -128,18 +131,28 @@ internal sealed class ParameterHintElement : FormattedTextElement
     /// <param name="document">The document of the line.</param>
     public ParameterHintElement(string text, IBrush foreground, VisualLine line, TextDocument document) : base(text + " ", 0)
     {
+        _text = text + " ";
         _foreground = foreground;
         _line = line;
         _document = document;
     }
 
     /// <inheritdoc />
-    public override Avalonia.Media.TextFormatting.TextRun CreateTextRun(int startVisualColumn, ITextRunConstructionContext context)
+    public override TextRun CreateTextRun(int startVisualColumn, ITextRunConstructionContext context)
     {
         TextRunProperties.SetForegroundBrush(_foreground);
         TextRunProperties.SetBackgroundBrush(null);
-        TextRunProperties.SetTextDecorations(null);
-        return base.CreateTextRun(startVisualColumn, context);
+
+        // The text of the argument may be underlined (the link under Ctrl, a syntax theme), and the hint before it with it. The
+        // editor's properties can only add decorations (SetTextDecorations(null) throws when there is one), so the hint is drawn
+        // with properties of its own that have none.
+        var properties = new GenericTextRunProperties(
+            TextRunProperties.Typeface,
+            fontRenderingEmSize: TextRunProperties.FontRenderingEmSize,
+            foregroundBrush: _foreground,
+            baselineAlignment: TextRunProperties.BaselineAlignment,
+            cultureInfo: TextRunProperties.CultureInfo);
+        return new FormattedTextRun(new FormattedTextElement(PrepareText(TextFormatter.Current, _text, properties), 0), properties);
     }
 
     /// <inheritdoc />

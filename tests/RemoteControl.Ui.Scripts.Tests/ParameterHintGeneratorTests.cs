@@ -92,6 +92,29 @@ public sealed class ParameterHintGeneratorTests
         }
     }
 
+    // Underlines whole lines, as a syntax theme or the link under Ctrl does with a part of one.
+    private sealed class Underliner : DocumentColorizingTransformer
+    {
+        protected override void ColorizeLine(AvaloniaEdit.Document.DocumentLine line) =>
+            ChangeLinePart(line.Offset, line.EndOffset, element => element.TextRunProperties.SetTextDecorations(TextDecorations.Underline));
+    }
+
+    [AvaloniaFact]
+    public void A_hint_in_underlined_text_is_drawn_without_an_error()
+    {
+        var (env, host, editor, _) = Open();
+        using (env)
+        {
+            editor.TextArea.TextView.LineTransformers.Add(new Underliner());
+            editor.TextArea.TextView.Redraw();
+            TestUi.Settle();
+            List<VisualLineElement> hints = HintElements(editor, 1);
+            Assert.Equal(2, hints.Count);
+            Assert.All(hints, hint => Assert.Null(hint.CreateTextRun(hint.VisualColumn, null!).Properties!.TextDecorations));
+            Shots.Save(host, "parameter-hints-underlined");
+        }
+    }
+
     [AvaloniaFact]
     public void A_theme_gives_the_colour_of_the_line_numbers()
     {

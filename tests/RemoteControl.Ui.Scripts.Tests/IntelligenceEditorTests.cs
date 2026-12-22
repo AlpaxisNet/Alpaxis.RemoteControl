@@ -1258,6 +1258,25 @@ public sealed class IntelligenceEditorTests
     }
 
     [AvaloniaFact]
+    public async Task Ctrl_over_an_argument_with_a_parameter_name_before_it_underlines_it()
+    {
+        using var rig = new Rig();
+        string text = "function hello(pairs) {\n}\nfunction other() {\n}\n" + ServerFunction + "hello(other());\n}";
+        await rig.TextAsync(text);
+        TextView view = rig.Editor.Editor.TextArea.TextView;
+        int argument = text.IndexOf("other());", StringComparison.Ordinal);
+        int line = rig.Editor.Editor.Document.GetLineByOffset(argument).LineNumber;
+        await TestUi.WaitUntilAsync(() => view.GetVisualLine(line)?.Elements.Any(element => element is ParameterHintElement) == true, what: "the parameter name");
+
+        PointAt(rig, argument + 2, control: true);
+        Assert.Equal((argument, 5), rig.Editor.LinkRange);
+        Assert.True(IsUnderlined(rig, argument));
+        PointAt(rig, argument + 2, control: false);
+        Assert.Null(rig.Editor.LinkRange);
+        Assert.False(IsUnderlined(rig, argument));
+    }
+
+    [AvaloniaFact]
     public async Task Ctrl_over_a_name_that_can_be_followed_underlines_it()
     {
         using var rig = new Rig();
