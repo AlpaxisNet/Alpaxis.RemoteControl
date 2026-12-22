@@ -33,6 +33,55 @@ public sealed class ListTests
         Shots.Save(window, "weapon-list");
     }
 
+    private static int ListRequests(TestSession test) => test.Fake.CallsTo(nameof(IRcSession.RequestWeaponListAsync)).Count;
+
+    [AvaloniaTheory]
+    [InlineData("Weapon/GUI-script -Astram/Test added by Astram")]
+    [InlineData("Weapon/GUI-script -Astram/Test added/updated by Astram")]
+    [InlineData("Weapon -Astram/Test deleted by Astram")]
+    public async Task A_weapon_added_or_deleted_by_somebody_else_asks_for_the_list_again(string message)
+    {
+        using TestSession test = Helpers.Session();
+        Helpers.Open<ScriptListWindow>(test, ToolIds.Weapons);
+        TestUi.Settle();
+        int before = ListRequests(test);
+
+        // Many at once (an import, the MCP) are one request.
+        for (int count = 0; count < 5; count++) test.Fake.RaiseNcChat(message);
+        await TestUi.WaitUntilAsync(() => ListRequests(test) > before, what: "the list asked for again");
+        await Task.Delay(500);
+        TestUi.Settle();
+        Assert.Equal(before + 1, ListRequests(test));
+    }
+
+    [AvaloniaFact]
+    public async Task Other_nc_messages_do_not_ask_for_the_weapon_list()
+    {
+        using TestSession test = Helpers.Session();
+        Helpers.Open<ScriptListWindow>(test, ToolIds.Weapons);
+        TestUi.Settle();
+        int before = ListRequests(test);
+        test.Fake.RaiseNcChat("Weapon/GUI-script -Astram/Test updated by Astram");
+        test.Fake.RaiseNcChat("Script shaders_test added by Astram");
+        test.Fake.RaiseNcChat("Astram: the Weapon was added");
+        await Task.Delay(500);
+        TestUi.Settle();
+        Assert.Equal(before, ListRequests(test));
+    }
+
+    [AvaloniaFact]
+    public void Opening_the_hidden_weapon_list_again_asks_for_the_list()
+    {
+        using TestSession test = Helpers.Session();
+        ScriptListWindow window = Helpers.Open<ScriptListWindow>(test, ToolIds.Weapons);
+        TestUi.Click(TestUi.Find<Button>(window, "CloseButton"));
+        TestUi.Settle();
+        int before = ListRequests(test);
+        Assert.Same(window, Helpers.Open<ScriptListWindow>(test, ToolIds.Weapons));
+        TestUi.Settle();
+        Assert.Equal(before + 1, ListRequests(test));
+    }
+
     [AvaloniaFact]
     public async Task Edit_opens_the_editor_and_add_and_delete_go_to_the_server()
     {

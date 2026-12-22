@@ -13,7 +13,8 @@ namespace RemoteControl.Ui.Scripts;
 /// <summary>
 /// The weapon list ("Weapon/GUI-Script List") or the class list ("Classes") (C++ <c>TScriptList</c>): the names sorted, type-to-search,
 /// Edit (or double-click), Add, Delete with confirmation, Close (hides). Updated by row from the session's events, so the selection
-/// stays. Needs the NC; without it the list says so and fills in when the NC connects.
+/// stays. The NC sends no packet for a weapon that somebody else adds or deletes, only a chat line: that line makes the window ask
+/// for the weapon list again, as does opening the hidden window. Needs the NC; without it the list says so and fills in when the NC connects.
 /// </summary>
 internal sealed partial class ScriptListWindow : RcWindow
 {
@@ -23,9 +24,11 @@ internal sealed partial class ScriptListWindow : RcWindow
     private readonly ListBox _list;
     private readonly TextBlock _notConnected;
     private readonly DispatcherTimer _poll;
+    private readonly DispatcherTimer _relist;
     private string? _pendingCreate;
     private string? _pendingDelete;
     private int _pollCount;
+    private bool _openedBefore;
 
     public ScriptListWindow() : this(null!, false)
     {
@@ -57,6 +60,11 @@ internal sealed partial class ScriptListWindow : RcWindow
         _poll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _poll.Tick += (_, _) => UiSafe.Run(OnPoll, "script list poll");
         OnClosedOnce(_poll.Stop);
+        // Many weapons changed at once (an import, the MCP) are one request. The timer is not restarted by the next line, so a long
+        // row of them still updates the list as it goes.
+        _relist = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _relist.Tick += (_, _) => UiSafe.Run(OnRelist, "script list relist");
+        OnClosedOnce(_relist.Stop);
         Track(_context.Attach(session =>
         {
             EventHandler<ValueEventArgs<int>> list = (_, _) => UiSafe.Run(OnWeaponList, "weapon list");
@@ -64,7 +72,9 @@ internal sealed partial class ScriptListWindow : RcWindow
             EventHandler<ValueEventArgs<string>> deleted = (_, e) => UiSafe.Run(() => Remove(e.Value), "class deleted");
             EventHandler ncConnected = (_, _) => UiSafe.Run(Refresh, "script list NC connected");
             EventHandler<DisconnectedEventArgs> ncDown = (_, _) => UiSafe.Run(UpdateConnectionState, "script list NC down");
+            EventHandler<TextEventArgs> ncChat = (_, e) => UiSafe.Run(() => OnNcChat(e.Text), "script list NC chat");
             session.WeaponListReceived += list;
+            session.NcChatReceived += ncChat;
             session.ClassAdded += added;
             session.ClassDeleted += deleted;
             session.NcConnected += ncConnected;
@@ -73,6 +83,7 @@ internal sealed partial class ScriptListWindow : RcWindow
             return new Unsubscriber(() =>
             {
                 session.WeaponListReceived -= list;
+                session.NcChatReceived -= ncChat;
                 session.ClassAdded -= added;
                 session.ClassDeleted -= deleted;
                 session.NcConnected -= ncConnected;
@@ -100,6 +111,28 @@ internal sealed partial class ScriptListWindow : RcWindow
         if (!session.IsNcAuthenticated) return;
         Sync(_classes ? session.Classes.Select(item => item.Name) : session.Weapons.Select(item => item.Name));
         if (!_classes) UiSafe.Fire(() => session.RequestWeaponListAsync(), "request weapon list");
+    }
+
+    /// <inheritdoc />
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        // The first time the constructor asks; after that the window was hidden and may have missed something.
+        if (_openedBefore) UiSafe.Run(Refresh, "script list shown again");
+        _openedBefore = true;
+    }
+
+    // "Weapon/GUI-script <name> added by <account>" (some servers: "added/updated") and "Weapon <name> deleted by <account>".
+    private void OnNcChat(string text)
+    {
+        if (_classes || _relist.IsEnabled || !text.StartsWith("Weapon", StringComparison.Ordinal)) return;
+        if (text.Contains(" added", StringComparison.Ordinal) || text.Contains(" deleted", StringComparison.Ordinal)) _relist.Start();
+    }
+
+    private void OnRelist()
+    {
+        _relist.Stop();
+        if (_context.Session.IsNcAuthenticated) UiSafe.Fire(() => _context.Session.RequestWeaponListAsync(), "request weapon list again");
     }
 
     private void UpdateConnectionState()
