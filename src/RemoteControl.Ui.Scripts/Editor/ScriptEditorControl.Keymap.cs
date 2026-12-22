@@ -14,6 +14,7 @@ public sealed partial class ScriptEditorControl
     private Keymap? _keymap;
     private VimMode? _vim;
     private KeyStroke? _chord;
+    private Key? _heldKey;
     private TextSelection? _expandedTo;
 
     /// <summary>The keymap in use, or null while the option is off.</summary>
@@ -23,7 +24,7 @@ public sealed partial class ScriptEditorControl
     internal VimMode? Vim => _vim;
 
     /// <summary>What the keymap waits for or which mode it is in, for the line of the window; empty when there is nothing to say.</summary>
-    internal string KeymapStatus => _vim?.Status ?? (_chord is { } first ? first + " ..." : string.Empty);
+    internal string KeymapStatus => _chord is { } first ? first + " ..." : _vim?.Status ?? string.Empty;
 
     /// <summary>Raised when <see cref="KeymapStatus"/> changed.</summary>
     internal event EventHandler? KeymapStatusChanged;
@@ -41,12 +42,12 @@ public sealed partial class ScriptEditorControl
 
     private void ApplyKeymap(RcOptions options)
     {
-        Keymap? keymap = options.ScriptKeybinds ? Keymap.All.GetValueOrDefault(options.ScriptKeymap) : null;
+        Keymap? keymap = Keymap.For(options);
         if (ReferenceEquals(keymap, _keymap)) return;
         _keymap = keymap;
         _chord = null;
         _vim?.Leave();
-        _vim = keymap?.Id == Keymap.Neovim ? new VimMode(this) : null;
+        _vim = keymap is { HasModes: true } ? new VimMode(this) : null;
         RaiseKeymapStatus();
     }
 
@@ -55,14 +56,19 @@ public sealed partial class ScriptEditorControl
     {
         if (_keymap is null) return false;
         bool inText = IsTextFocused();
-        if (_vim is not null) return inText && _vim.OnKey(e);
+        // A macro is every key pressed in the text, also those the modes do not use.
+        if (inText) _vim?.Record(e);
+        // What is typed after : or / belongs to that line, whatever the keys do elsewhere.
+        if (_vim is { IsPrompting: true }) return inText && _vim.OnKey(e);
         if (KeyStroke.From(e) is not { } stroke) return false;
         if (_chord is { } first)
         {
             // The second key of two; any other ends the wait, and does nothing else.
             _chord = null;
             RaiseKeymapStatus();
-            if (inText && _keymap.Find(first, stroke) is { } chosen) RunCommand(chosen);
+            if (!inText || _keymap.Find(first, stroke) is not { } chosen) return true;
+            RunCommand(chosen);
+            _vim?.OnCommand();
             return true;
         }
         if (inText && _keymap.StartsChord(stroke))
@@ -71,12 +77,19 @@ public sealed partial class ScriptEditorControl
             RaiseKeymapStatus();
             return true;
         }
-        if (_keymap.Find(stroke) is not { } command || !inText && !WorksInBars(command)) return false;
+        // The keys of a profile come before the modes, which get every other key.
+        if (_keymap.Find(stroke) is not { } command) return _vim is not null && inText && _vim.OnKey(e);
+        if (!inText && !WorksInBars(command)) return false;
+        // A key that is held down asks for one save, not for one with every repetition.
+        bool once = command is EditorCommand.Save or EditorCommand.Close;
+        if (once && _heldKey == e.Key) return true;
+        if (once) _heldKey = e.Key;
         RunCommand(command);
+        if (inText) _vim?.OnCommand();
         return true;
     }
 
-    private static bool WorksInBars(EditorCommand command) => command is EditorCommand.Find or EditorCommand.Replace or EditorCommand.FindNext or EditorCommand.FindPrevious or EditorCommand.GoToLine;
+    private static bool WorksInBars(EditorCommand command) => command is EditorCommand.Find or EditorCommand.Replace or EditorCommand.FindNext or EditorCommand.FindPrevious or EditorCommand.GoToLine or EditorCommand.Save;
 
     /// <summary>Runs a command at the carets.</summary>
     /// <param name="command">The command.</param>
@@ -139,6 +152,10 @@ public sealed partial class ScriptEditorControl
             case EditorCommand.Unfold: _folding.UnfoldAt(_editor.CaretOffset); break;
             case EditorCommand.FoldAll: _folding.FoldAll(); break;
             case EditorCommand.UnfoldAll: _folding.UnfoldAll(); break;
+            case EditorCommand.Undo: if (!IsReadOnly) _editor.Undo(); break;
+            case EditorCommand.ShowCompletion: AskForCompletion(); break;
+            case EditorCommand.Save: RequestSave(); break;
+            case EditorCommand.Close: RequestClose(false); break;
         }
     }
 

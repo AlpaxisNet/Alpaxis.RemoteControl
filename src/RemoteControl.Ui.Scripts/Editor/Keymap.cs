@@ -1,8 +1,9 @@
 using Avalonia.Input;
+using RemoteControl.Core;
 
 namespace RemoteControl.Ui.Scripts;
 
-/// <summary>What a key of a <see cref="Keymap"/> does in the script editor.</summary>
+/// <summary>What a key of a <see cref="Keymap"/> does in the script editor. The profiles of the user hold these names: a name stays as it is.</summary>
 internal enum EditorCommand
 {
     MoveLinesUp,
@@ -52,6 +53,10 @@ internal enum EditorCommand
     Unfold,
     FoldAll,
     UnfoldAll,
+    Undo,
+    ShowCompletion,
+    Save,
+    Close,
 }
 
 /// <summary>One press of a key with its modifiers.</summary>
@@ -90,6 +95,14 @@ internal readonly record struct KeyStroke(KeyModifiers Modifiers, string Name)
         return new KeyStroke(e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift | KeyModifiers.Alt), NameOf(e.Key, e.KeySymbol));
     }
 
+    /// <summary>
+    /// Whether the stroke can be given to a command: with Ctrl or Alt, a function key, or Shift with a key that types nothing of its own.
+    /// Any other key writes, moves the caret or belongs to the lists and bars of the editor.
+    /// </summary>
+    public bool CanBind => (Modifiers & (KeyModifiers.Control | KeyModifiers.Alt)) != 0
+        ? this != new KeyStroke(KeyModifiers.Alt, "F4")
+        : Name.Length is 2 or 3 && Name[0] == 'F' && Name.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0 || Modifiers == KeyModifiers.Shift && Name is "Enter" or "Delete" or "Insert" or "Backspace";
+
     /// <inheritdoc />
     public override string ToString() => (Modifiers.HasFlag(KeyModifiers.Control) ? "Ctrl+" : string.Empty) + (Modifiers.HasFlag(KeyModifiers.Shift) ? "Shift+" : string.Empty)
         + (Modifiers.HasFlag(KeyModifiers.Alt) ? "Alt+" : string.Empty) + Name;
@@ -115,6 +128,13 @@ internal readonly record struct KeyStroke(KeyModifiers Modifiers, string Name)
             >= Key.NumPad0 and <= Key.NumPad9 => ((char)('0' + (key - Key.NumPad0))).ToString(),
             Key.Enter => "Enter",
             Key.Back => "Backspace",
+            Key.PageUp => "PageUp",
+            Key.PageDown => "PageDown",
+            Key.OemComma => ",",
+            Key.OemPeriod => ".",
+            Key.OemSemicolon => ";",
+            Key.OemQuotes => "'",
+            Key.OemTilde => "`",
             _ => key.ToString(),
         },
     };
@@ -130,12 +150,19 @@ internal sealed class Keymap
     /// <summary>The id of the Neovim keymap, which has modes instead of bindings (<see cref="VimMode"/>).</summary>
     internal const string Neovim = "nvim";
 
+    private static (string Value, string Name, Keymap? Map) s_profile = (string.Empty, string.Empty, null);
+
     private readonly Dictionary<KeyStroke, EditorCommand> _single = [];
     private readonly Dictionary<KeyStroke, Dictionary<KeyStroke, EditorCommand>> _chords = [];
 
-    private Keymap(string id, params (string Keys, EditorCommand Command)[] bindings)
+    private Keymap(string id, params (string Keys, EditorCommand Command)[] bindings) : this(id, id == Neovim, bindings)
+    {
+    }
+
+    private Keymap(string id, bool hasModes, IReadOnlyCollection<(string Keys, EditorCommand Command)> bindings)
     {
         Id = id;
+        HasModes = hasModes;
         foreach ((string keys, EditorCommand command) in bindings)
         {
             string[] strokes = keys.Split(' ');
@@ -157,7 +184,44 @@ internal sealed class Keymap
     /// <summary>The id, as the option <c>scriptkeymap</c> holds it.</summary>
     public string Id { get; }
 
-    /// <summary>The bindings (tests).</summary>
+    /// <summary>Whether keys that no binding uses go to the modes of Neovim (<see cref="VimMode"/>).</summary>
+    public bool HasModes { get; }
+
+    /// <summary>The keymap the options choose: a built-in one or a profile of the user; null when they are off or choose one that is not there.</summary>
+    /// <param name="options">The options.</param>
+    /// <returns>The keymap; the same object as long as the options that make it are the same.</returns>
+    public static Keymap? For(RcOptions options)
+    {
+        if (!options.ScriptKeybinds) return null;
+        if (All.TryGetValue(options.ScriptKeymap, out Keymap? map)) return map;
+        if (s_profile.Value == options.ScriptKeyProfiles && s_profile.Name == options.ScriptKeymap) return s_profile.Map;
+        Keymap? made = KeybindProfiles.Chosen(options) is { } profile ? FromProfile(profile) : null;
+        s_profile = (options.ScriptKeyProfiles, options.ScriptKeymap, made);
+        return made;
+    }
+
+    /// <summary>The keys of a profile: those it inherits with what the user changed.</summary>
+    /// <param name="profile">The profile.</param>
+    /// <returns>The keymap.</returns>
+    public static Keymap FromProfile(KeybindProfile profile)
+    {
+        Keymap? inherited = All.GetValueOrDefault(profile.Base);
+        List<(string Keys, EditorCommand Command)> bindings = inherited?.Bindings.ToList() ?? [];
+        foreach ((string written, string name) in profile.Keys)
+        {
+            // A profile may come from a later version, or be edited by hand: what is not known changes nothing.
+            if (ProfileEditing.Normalize(written) is not { } keys) continue;
+            if (name.Length == 0) bindings.RemoveAll(binding => binding.Keys == keys);
+            else if (EditorCommands.Find(name) is { } command)
+            {
+                bindings.RemoveAll(binding => ProfileEditing.Collide(binding.Keys, keys));
+                bindings.Add((keys, command));
+            }
+        }
+        return new Keymap(profile.OptionValue, inherited?.HasModes ?? false, bindings);
+    }
+
+    /// <summary>The bindings, as the profile window shows them.</summary>
     internal IEnumerable<(string Keys, EditorCommand Command)> Bindings =>
         _single.Select(item => (item.Key.ToString(), item.Value)).Concat(_chords.SelectMany(first => first.Value.Select(second => (first.Key + " " + second.Key, second.Value))));
 

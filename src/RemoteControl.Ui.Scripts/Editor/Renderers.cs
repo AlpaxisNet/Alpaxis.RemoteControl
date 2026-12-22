@@ -197,15 +197,42 @@ internal sealed class BracketRenderer : IBackgroundRenderer
     }
 }
 
+/// <summary>Draws the extra selections of <see cref="MultiCaret"/>, behind the text as the main one: themes have selection colours that hide what is under them.</summary>
+internal sealed class MultiSelectionRenderer : IBackgroundRenderer
+{
+    private readonly MultiCaret _carets;
+
+    public MultiSelectionRenderer(MultiCaret carets) => _carets = carets;
+
+    /// <summary>The selection brush.</summary>
+    public IBrush SelectionBrush { get; set; } = new SolidColorBrush(Color.FromArgb(110, 80, 130, 220));
+
+    /// <inheritdoc />
+    public KnownLayer Layer => KnownLayer.Selection;
+
+    /// <inheritdoc />
+    public void Draw(TextView textView, DrawingContext drawingContext)
+    {
+        if (_carets.Count == 0 || textView.Document is null || !textView.VisualLinesValid || textView.VisualLines.Count == 0) return;
+        int first = textView.VisualLines[0].FirstDocumentLine.Offset;
+        int last = textView.VisualLines[^1].LastDocumentLine.EndOffset;
+        foreach ((int anchor, int caret) in _carets.Ranges)
+        {
+            int start = Math.Min(anchor, caret);
+            int end = Math.Max(anchor, caret);
+            if (end == start || end < first || start > last) continue;
+            foreach (Rect rect in BackgroundGeometryBuilder.GetRectsForSegment(textView, new TextSegment { StartOffset = start, EndOffset = end }, false))
+                drawingContext.FillRectangle(SelectionBrush, rect);
+        }
+    }
+}
+
 /// <summary>Draws the extra carets and selections of multi-caret editing.</summary>
 internal sealed class MultiCaretRenderer : IBackgroundRenderer
 {
     private readonly MultiCaret _carets;
 
     public MultiCaretRenderer(MultiCaret carets) => _carets = carets;
-
-    /// <summary>The selection brush.</summary>
-    public IBrush SelectionBrush { get; set; } = new SolidColorBrush(Color.FromArgb(110, 80, 130, 220));
 
     /// <summary>The caret pen.</summary>
     public IPen CaretPen { get; set; } = new Pen(Brushes.White, 1.5);
@@ -216,16 +243,13 @@ internal sealed class MultiCaretRenderer : IBackgroundRenderer
     /// <inheritdoc />
     public void Draw(TextView textView, DrawingContext drawingContext)
     {
-        if (_carets.Count == 0 || textView.Document is null) return;
-        foreach ((int anchor, int caret) in _carets.Ranges)
+        if (_carets.Count == 0 || textView.Document is null || !textView.VisualLinesValid || textView.VisualLines.Count == 0) return;
+        // Only what is on the screen: asking where a caret elsewhere is would lay out its line, and there can be one on every line.
+        int first = textView.VisualLines[0].FirstDocumentLine.Offset;
+        int last = textView.VisualLines[^1].LastDocumentLine.EndOffset;
+        foreach ((_, int caret) in _carets.Ranges)
         {
-            int start = Math.Min(anchor, caret);
-            int end = Math.Max(anchor, caret);
-            if (end > start)
-            {
-                foreach (Rect rect in BackgroundGeometryBuilder.GetRectsForSegment(textView, new TextSegment { StartOffset = start, EndOffset = end }, false))
-                    drawingContext.FillRectangle(SelectionBrush, rect);
-            }
+            if (caret < first || caret > last) continue;
             var location = textView.Document.GetLocation(Math.Clamp(caret, 0, textView.Document.TextLength));
             var position = new AvaloniaEdit.TextViewPosition(location);
             Point top = textView.GetVisualPosition(position, VisualYPosition.LineTop) - textView.ScrollOffset;

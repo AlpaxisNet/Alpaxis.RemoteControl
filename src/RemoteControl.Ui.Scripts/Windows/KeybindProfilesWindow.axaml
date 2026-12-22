@@ -1,0 +1,75 @@
+<rc:RcWindow xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:rc="using:RemoteControl.Ui.Common"
+             x:Class="RemoteControl.Ui.Scripts.KeybindProfilesWindow"
+             Title="Keybind Profiles" Width="640" Height="600" MinWidth="480" MinHeight="360"
+             WindowStartupLocation="CenterOwner">
+  <rc:RcWindow.Styles>
+    <Style Selector="TextBlock.group">
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Margin" Value="0,10,0,2" />
+    </Style>
+    <Style Selector="Border.key">
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RcBorderBrush}" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="6,1,1,1" />
+      <Setter Property="Margin" Value="0,2,4,2" />
+    </Style>
+    <Style Selector="Border.key.own">
+      <Setter Property="BorderBrush" Value="{DynamicResource RcAccentBrush}" />
+    </Style>
+    <Style Selector="Button.small">
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="MinHeight" Value="20" />
+      <Setter Property="MinWidth" Value="20" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.remove">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Margin" Value="2,0,0,0" />
+    </Style>
+  </rc:RcWindow.Styles>
+  <DockPanel Margin="10">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+      <TextBlock Text="Profile:" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" x:Name="ProfileBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Profile" />
+      <Button Grid.Column="2" x:Name="NewButton" Content="New..." />
+      <Button Grid.Column="3" x:Name="RenameButton" Content="Rename..." />
+      <Button Grid.Column="4" x:Name="DeleteButton" Content="Delete" />
+      <Button Grid.Column="5" x:Name="CopyButton" Content="Copy as text" ToolTip.Tip="Copies this profile as text, to share it" />
+      <Button Grid.Column="6" x:Name="ImportButton" Content="Import..." ToolTip.Tip="Adds a profile somebody shared as text" />
+    </Grid>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+      <Button DockPanel.Dock="Right" x:Name="CloseButton" Content="Close" MinWidth="80" HorizontalContentAlignment="Center" Margin="8,0,0,0" />
+      <TextBlock x:Name="StatusText" TextWrapping="Wrap" VerticalAlignment="Center" />
+    </DockPanel>
+    <Panel>
+      <StackPanel x:Name="EmptyPanel" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Spacing="10">
+        <TextBlock TextAlignment="Center" TextWrapping="Wrap"
+                   Text="You have no profiles yet. A profile starts with the keys of an editor you know; then you change what you want and add keys of the others." />
+        <Button x:Name="FirstButton" Content="Create your own profile" Classes="accent" HorizontalAlignment="Center" />
+      </StackPanel>
+      <DockPanel x:Name="ProfilePanel">
+        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,8,0,6">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+            <TextBlock Text="Inherits the keys of:" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" x:Name="BaseBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Inherits the keys of" />
+            <Button Grid.Column="2" x:Name="AddFromButton" Content="Add all keys of..." />
+            <Button Grid.Column="3" x:Name="ResetButton" Content="Undo my changes" />
+          </Grid>
+          <CheckBox x:Name="UseBox" Content="Use this profile in the script editor" />
+          <TextBlock x:Name="ModesText" TextWrapping="Wrap" Opacity="0.7"
+                     Text="The modes of Neovim (normal, insert, visual) come with it. The keys here work on top of them." />
+          <TextBox x:Name="SearchBox" Watermark="Find a command or a key" />
+        </StackPanel>
+        <Border BorderThickness="1" BorderBrush="{DynamicResource RcBorderBrush}" CornerRadius="3">
+          <ScrollViewer x:Name="Scroll" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="Rows" Margin="8,0,14,8" />
+          </ScrollViewer>
+        </Border>
+      </DockPanel>
+    </Panel>
+  </DockPanel>
+</rc:RcWindow>

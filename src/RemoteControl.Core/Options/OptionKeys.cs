@@ -186,6 +186,9 @@ public static class OptionKeys
     /// <summary>The key of <see cref="RcOptions.ScriptKeymap"/>.</summary>
     public const string ScriptKeymap = "scriptkeymap";
 
+    /// <summary>The key of <see cref="RcOptions.ScriptKeyProfiles"/>.</summary>
+    public const string ScriptKeyProfiles = "scriptkeyprofiles";
+
     /// <summary>The key of <see cref="RcOptions.AutocompleteSource"/>.</summary>
     public const string AutocompleteSource = "autocompletesource";
 

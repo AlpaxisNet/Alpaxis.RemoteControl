@@ -147,6 +147,7 @@
                     <ComboBoxItem Content="Neovim" Tag="nvim" />
                   </ComboBox>
                 </Grid>
+                <Button Name="KeybindProfilesButton" Content="Create your own keybind profiles..." />
               </StackPanel>
             </Border>
             <Border Name="ScriptIntelligenceGroup" BorderThickness="1" BorderBrush="{DynamicResource RcBorderBrush}" CornerRadius="3" Padding="6" Margin="0,4">

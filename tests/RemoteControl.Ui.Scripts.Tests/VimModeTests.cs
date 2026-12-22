@@ -8,7 +8,7 @@ namespace RemoteControl.Ui.Scripts.Tests;
 
 /// <summary>
 /// The Neovim keymap, as keys on a text. In the texts <c>|</c> is the caret; in the keys <c>\u001b</c> is Escape and
-/// <c>\r</c> Enter.
+/// <c>\r</c> Enter, <c>\b</c> Backspace and <c>\u0016</c> Ctrl+V.
 /// </summary>
 public sealed class VimModeTests
 {
@@ -29,6 +29,8 @@ public sealed class VimModeTests
         {
             if (key.Value == '\u001b') TestUi.PressKey(host, Key.Escape);
             else if (key.Value == '\r') TestUi.PressKey(host, Key.Enter);
+            else if (key.Value == '\b') TestUi.PressKey(host, Key.Back);
+            else if (key.Value == '\u0016') TestUi.PressKey(host, Key.V, RawInputModifiers.Control);
             else TestUi.TypeText(host, key.ToString());
         }
     }
@@ -145,6 +147,81 @@ public sealed class VimModeTests
     [InlineData("ab|cd", "vhod", "a|d")]
     [InlineData("|abc", "vl\u001b", "a|bc")]
     [InlineData("|a\nb\nc", "VjJ", "|a b\nc")]
+    // Visual block mode.
+    [InlineData("|abc\ndef\nghi", "\u0016jld", "|c\nf\nghi")]
+    [InlineData("ab|c\ndef", "\u0016jhd", "|a\nd")]
+    [InlineData("a|bcd\nx\nefgh", "\u0016jjld", "a|d\nx\neh")]
+    [InlineData("a|b\ncdef\ngh", "\u0016jj$d", "|a\nc\ng")]
+    [InlineData("a|bcd\nefgh", "\u0016jD", "|a\ne")]
+    [InlineData("|a\nb\nc", "\u0016jjI// \u001b", "|// a\n// b\n// c")]
+    [InlineData("a|b\n\ncd", "\u0016jjIx\u001b", "a|xb\n\ncxd")]
+    [InlineData("|ab\nc\n\ndef", "\u0016jjjlAx\u001b", "|abx\nc x\n  x\ndexf")]
+    [InlineData("|ab\nc\n\ndef", "\u0016jjj$A;\u001b", "|ab;\nc;\n;\ndef;")]
+    [InlineData("|abc\nabc", "\u0016jlcxy\u001b", "x|yc\nxyc")]
+    [InlineData("|a\nb", "\u0016jIxy\b\u001b", "|xa\nxb")]
+    [InlineData("|abc\nabc", "\u0016jlrx", "|xxc\nxxc")]
+    [InlineData("|abc\nabc", "\u0016jlU", "|ABc\nABc")]
+    [InlineData("|aBc\nabc", "\u0016jl~", "|Abc\nABc")]
+    [InlineData("|abc\nabc", "\u0016jlg~", "|ABc\nABc", false)]
+    [InlineData("a|b\ncd", "\u0016j>", "a|  b\nc  d")]
+    [InlineData("a|   b\nc d", "\u0016j<", "a| b\ncd")]
+    [InlineData("|ab\ncd\nef", "\u0016jyP", "|aab\nccd\nef")]
+    [InlineData("|ab\ncd", "\u0016jy$p", "ab|a\ncdc")]
+    [InlineData("|ab\ncd\ne", "\u0016jlyGp", "ab\ncd\ne|ab\n cd")]
+    [InlineData("|ab\ncd", "\u0016jy2P", "|aaab\ncccd")]
+    [InlineData("|x abc\ny abc", "yiww\u0016jp", "x |xbc\ny xbc")]
+    [InlineData("a|bcd\nabcd", "\u0016jlod", "a|d\nad")]
+    [InlineData("|abcd\nabcd", "\u0016jlOld", "a|cd\nacd", false)]
+    [InlineData("|a\nb\nc", "\u0016jJ", "|a b\nc", false)]
+    [InlineData("|a\nb\nc", "\u0016jgc", "|// a\n// b\nc")]
+    [InlineData("|abc\nabc\nabc\nabc", "\u0016jldjj.", "c\nc\n|c\nc")]
+    [InlineData("|a\nb\nc\nd", "\u0016jI- \u001bjj.", "- a\n- b\n|- c\n- d")]
+    [InlineData("|abc\nabc", "\u0016jld\u001bu", "|abc\nabc")]
+    [InlineData("|abc\nabc", "\u0016jIxy\u001bu", "|abc\nabc")]
+    [InlineData("|abc\nabc", "v\u0016jd", "|bc\nbc")]
+    [InlineData("|abc\nabc\nx", "\u0016jlVd", "|x")]
+    [InlineData("|abc\nabc", "\u0016j\u0016x", "abc\n|bc")]
+    [InlineData("|abc\nabc", "\u0016jl\u001bggxgvd", "|\nc")]
+    // Macros.
+    [InlineData("|a\nb\nc", "qaA;\u001bjq@a@@", "a;\nb;\nc|;")]
+    [InlineData("|a\nb\nc\nd", "qaA;\u001bjq2@a", "a;\nb;\nc;\n|d")]
+    [InlineData("|a\nb\nc", "qaA;\u001bjq99@a", "a;\nb;\nc|;")]
+    [InlineData("|a\nb\nc", "qqqqqI-\u001bj@qq@q", "-a\n-b\n|-c")]
+    [InlineData("|abc", "qaxqqAxq@a", "|")]
+    [InlineData("|a\nb\nc", "qaA;\u001bjq@aux", "a;\n\nc", false)]
+    [InlineData("|a a\na a", "qa:s/a/b/g\rjq@a", "b b\n|b b")]
+    [InlineData("|foo\nbar", "qacwxy\b\u001bjq@a", "x\n|x")]
+    [InlineData("|a", "@z", "|a")]
+    // Marks.
+    [InlineData("a|b\nc\nd", "maG`ax", "|a\nc\nd")]
+    [InlineData("  a|b\nc", "maG'ax", "  |b\nc")]
+    [InlineData("|a\nb\nc\nd", "jmajd'a", "a\n|d")]
+    [InlineData("a|bcd", "ma$d`a", "a|d")]
+    [InlineData("a|b\nc\nd", "Gx''x", "|b\nc\n")]
+    [InlineData("a|b\nc\nd", "maggOx\u001b`ax", "x\n|a\nc\nd")]
+    [InlineData("|a\nb", "x`zx", "|\nb")]
+    // Lines and :s.
+    [InlineData("a\nb\n|c", ":1\r", "|a\nb\nc")]
+    [InlineData("|a\nb\nc", ":$\r", "a\nb\n|c")]
+    [InlineData("|a\nb\nc", ":+2\r", "a\nb\n|c")]
+    [InlineData("|a\nb\nc", ":$-1\r", "a\n|b\nc")]
+    [InlineData("a |a\na", ":s/a/b/\r", "|b a\na")]
+    [InlineData("|a a\na a", ":%s/a/bb/g\r", "bb bb\n|bb bb")]
+    [InlineData("|a\na\na", ":2,3s/a/b/\r", "a\nb\n|b")]
+    [InlineData("|a\na\na", ":.,+1s/a/b/\r", "b\n|b\na")]
+    [InlineData("|a\na\na", "jmaj:'a,$s/a/b/\r", "a\nb\n|b")]
+    [InlineData("|a\na\na", "Vj:s/a/b/\r", "b\n|b\na")]
+    [InlineData("|a\na\na", "\u0016j:s/a/b/\r", "b\n|b\na")]
+    [InlineData("|a\na\na", ":s/a/b/\rj:s\rj@:", "b\nb\n|b")]
+    [InlineData("|Foo.x fooox", "/foo.\r:s//y/\r", "|yx fooox")]
+    [InlineData("|a a\na a", ":%s/a/b/g\ru", "|a a\na a")]
+    [InlineData("|a a a a", ":s/a/b/gc\rynyq", "b a |b a", false)]
+    [InlineData("|a a a a", ":s/a/bb/gc\rna", "a bb bb |bb", false)]
+    [InlineData("|a a a", ":s/a/b/gc\ryyyu", "|a a a", false)]
+    [InlineData("|a a a", ":s/a/b/gc\rl", "|b a a")]
+    [InlineData("|a a a", ":s/a/b/gc\r\u001bx", "| a a")]
+    [InlineData("|a", ":%s/z/b/\r", "|a")]
+    [InlineData("|a\nb", ":%s/\\n/, /\r", "a, |b", false)]
     // Undo.
     [InlineData("|a", "ihello\u001bu", "|a")]
     [InlineData("|foo bar", "cwhello\u001bu", "|foo bar")]
@@ -153,13 +230,147 @@ public sealed class VimModeTests
     // Escape forgets what was begun.
     [InlineData("|a b", "d\u001bw", "a |b")]
     [InlineData("|a b", "2\u001bx", "| b")]
-    public void Keys_do_what_vim_does(string before, string keys, string after)
+    public void Keys_do_what_vim_does(string before, string keys, string after, bool caret = true)
     {
         var (env, host, editor) = Open(before);
         using (env)
         {
             Type(host, keys);
-            Assert.Equal(after, Shown(editor));
+            // Some cases are only about the text.
+            Assert.Equal(caret ? after : after.Replace("|", string.Empty, StringComparison.Ordinal), caret ? Shown(editor) : editor.Text);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Text_beside_a_block_appears_on_every_line_while_it_is_typed()
+    {
+        var (env, host, editor) = Open("|ab\nab\nab");
+        using (env)
+        {
+            Type(host, "\u0016jjl");
+            Assert.Equal("-- VISUAL BLOCK --", editor.KeymapStatus);
+            Assert.Equal(2, editor.Carets.Count);
+            Shots.Save(host, "vim-block");
+            Type(host, "I// x");
+            Assert.Equal("// xab\n// xab\n// xab", editor.Text);
+            TestUi.PressKey(host, Key.W, RawInputModifiers.Control);
+            Assert.Equal("// ab\n// ab\n// ab", editor.Text);
+            Type(host, "\u001b");
+            Assert.Equal(0, editor.Carets.Count);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Ctrl_v_pastes_while_inserting_and_ctrl_shift_v_in_every_mode()
+    {
+        var (env, host, editor) = Open("|ab");
+        using (env)
+        {
+            await RemoteControl.Ui.Common.ClipboardHelper.SetTextAsync(editor, "xy");
+            TestUi.PressKey(host, Key.V, RawInputModifiers.Control | RawInputModifiers.Shift);
+            await TestUi.WaitUntilAsync(() => editor.Text == "xyab");
+            Type(host, "\u001b0i\u0016");
+            await TestUi.WaitUntilAsync(() => editor.Text == "xyxyab");
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_tab_counts_for_the_columns_it_takes()
+    {
+        var (env, host, editor) = Open("\ta|b\n    ab".Replace("    ", "  ", StringComparison.Ordinal));
+        using (env)
+        {
+            Assert.Equal(2, editor.Editor.Options.IndentationSize);
+            Type(host, "\u0016jd");
+            Assert.Equal("\ta\n  a", editor.Text);
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_macro_shows_that_it_is_recorded_and_works_in_another_script()
+    {
+        var (env, host, editor) = Open("|a\nb");
+        using (env)
+        {
+            Type(host, "qw");
+            Assert.Equal("-- NORMAL --  recording @w", editor.KeymapStatus);
+            Type(host, "A(");
+            TestUi.PressKey(host, Key.Left);
+            Type(host, "x\u001bq");
+            Assert.Equal("-- NORMAL --", editor.KeymapStatus);
+            string first = editor.Text.Split('\n')[0];
+            Type(host, "j@w");
+            Assert.Equal(first.Replace('a', 'b'), editor.Text.Split('\n')[1]);
+            Type(host, "u");
+            Assert.Equal(first + "\nb", editor.Text);
+        }
+        var (env2, host2, editor2) = Open("|c");
+        using (env2)
+        {
+            Type(host2, "@w");
+            Assert.Equal('c', editor2.Text[0]);
+            Assert.True(editor2.Text.Length > 1);
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_macro_that_never_ends_is_stopped_and_taken_back_with_one_undo()
+    {
+        var (env, host, editor) = Open("|a");
+        using (env)
+        {
+            Type(host, "qeqqeix\u001b@eq");
+            Assert.Equal("xa", editor.Text);
+            Type(host, "@e");
+            Assert.Contains("stopped", editor.NavigationStatus, StringComparison.Ordinal);
+            Assert.True(editor.Text.Length > 10);
+            Type(host, "u");
+            Assert.Equal("xa", editor.Text);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Substitution_says_what_it_did_and_asks_when_told_to()
+    {
+        var (env, host, editor) = Open("|a a\na");
+        using (env)
+        {
+            Type(host, ":%s/a/b/gn\r");
+            Assert.Equal("3 matches on 2 lines", editor.NavigationStatus);
+            Assert.Equal("a a\na", editor.Text);
+            Type(host, ":%s/a/b/gc\r");
+            Assert.Equal("Replace with \"b\"? y n a q l", editor.KeymapStatus);
+            Shots.Save(host, "vim-confirm");
+            Type(host, "zyn");
+            Assert.Equal("b a\na", editor.Text);
+            Type(host, "y");
+            Assert.Equal("2 substitutions", editor.NavigationStatus);
+            Assert.Equal("b a\nb", editor.Text);
+            Assert.Equal("-- NORMAL --", editor.KeymapStatus);
+            Type(host, ":%s/zz/b/\r");
+            Assert.Contains("not found", editor.NavigationStatus, StringComparison.Ordinal);
+            Type(host, ":'xs/a/b/\r");
+            Assert.Contains("no mark x", editor.NavigationStatus, StringComparison.Ordinal);
+            Type(host, ":set\r");
+            Assert.Contains(":", editor.NavigationStatus, StringComparison.Ordinal);
+            editor.IsReadOnly = true;
+            Type(host, ":%s/b/a/g\r");
+            Assert.Equal("b a\nb", editor.Text);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Thousands_of_lines_are_substituted_and_selected_as_a_block()
+    {
+        var (env, host, editor) = Open("|" + string.Concat(Enumerable.Repeat("a b\n", 5000)));
+        using (env)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Type(host, ":%s/a/x/\r");
+            Assert.Equal(5000, editor.Text.Count(c => c == 'x'));
+            Type(host, "gg\u0016Gd");
+            Assert.DoesNotContain("x", editor.Text, StringComparison.Ordinal);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), "took " + watch.Elapsed);
         }
     }
 

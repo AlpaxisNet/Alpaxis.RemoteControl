@@ -23,6 +23,7 @@ public static class ScriptsFeature
         tools.Register(ToolIds.ServerOptions, (context, _) => ScriptsSession.Open(context, new ServerTextTarget(ServerTextKind.ServerOptions)));
         tools.Register(ToolIds.ServerFlags, (context, _) => ScriptsSession.Open(context, new ServerTextTarget(ServerTextKind.ServerFlags)));
         tools.Register(ToolIds.FolderConfig, (context, _) => ScriptsSession.Open(context, new ServerTextTarget(ServerTextKind.FolderConfig)));
+        tools.Register(ToolIds.KeybindProfiles, (context, _) => context.Windows.ShowSingle(ToolIds.KeybindProfiles, () => new KeybindProfilesWindow(context.App)));
     }
 
     /// <summary>

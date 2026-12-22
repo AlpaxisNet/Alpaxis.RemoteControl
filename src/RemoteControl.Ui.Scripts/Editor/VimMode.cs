@@ -8,13 +8,14 @@ using RemoteControl.Ui.Common;
 namespace RemoteControl.Ui.Scripts;
 
 /// <summary>
-/// The Neovim keymap of the script editor: normal, insert, visual and visual line mode with counts, registers, the operators
-/// <c>d c y &gt; &lt; gc g~ gu gU</c> over movements and text objects, <c>.</c>, searching with <c>/ ? n N * #</c>, and the commands
-/// <c>:w :q :wq :x :noh</c> and <c>:line</c>. What is typed so far is kept as text and read again from its start with every key, so a command
-/// is simply repeated by reading its text again. Keys it does not use (Ctrl+S, Ctrl+C, Ctrl+V, Alt keys) do what they do without it.
-/// Visual block mode, macros, marks and substitution are not there. Used on the UI thread.
+/// The Neovim keymap of the script editor: normal, insert, visual, visual line and visual block mode with counts, registers, the operators
+/// <c>d c y &gt; &lt; gc g~ gu gU</c> over movements and text objects, <c>.</c>, searching with <c>/ ? n N * #</c>, macros (<c>q @</c>), marks
+/// (<c>m ' `</c>), and the commands <c>:w :q :wq :x :noh</c>, <c>:line</c> and <c>:s</c> over a range. What is typed so far is kept as text and
+/// read again from its start with every key, so a command is simply repeated by reading its text again. Keys it does not use (Ctrl+S, Ctrl+C,
+/// Alt keys) do what they do without it. Ctrl+V starts visual block mode as in Neovim, so pasting is Ctrl+Shift+V, or Ctrl+V while inserting.
+/// Used on the UI thread.
 /// </summary>
-internal sealed class VimMode
+internal sealed partial class VimMode
 {
     private const char Left = '\uE000';
     private const char Right = '\uE001';
@@ -29,6 +30,7 @@ internal sealed class VimMode
     private const char ScrollDown = '\u0005';
     private const char ScrollUp = '\u0019';
     private const char Redo = '\u0012';
+    private const char BlockKey = '\u0016';
     private const int MaximumCount = 100_000;
     private const int MaximumSessions = 500;
 
@@ -60,6 +62,7 @@ internal sealed class VimMode
     private TextAnchor? _insertStart;
     private int _insertCount;
     private int _insertLength;
+    private int? _insertReturn;
 
     /// <summary>Starts in normal mode.</summary>
     /// <param name="owner">The editor.</param>
@@ -76,7 +79,9 @@ internal sealed class VimMode
         Insert,
         Visual,
         VisualLine,
+        VisualBlock,
         Prompt,
+        Confirm,
     }
 
     private enum Verdict
@@ -89,9 +94,12 @@ internal sealed class VimMode
     /// <summary>The mode with the keys typed so far, or the command line being typed.</summary>
     public string Status => _status;
 
+    /// <summary>Whether a command line, a search or the answer to a question is being typed.</summary>
+    public bool IsPrompting => _mode is Mode.Prompt or Mode.Confirm;
+
     private string Text => _editor.Document.Text;
 
-    private bool IsVisual => _mode is Mode.Visual or Mode.VisualLine;
+    private bool IsVisual => _mode is Mode.Visual or Mode.VisualLine or Mode.VisualBlock;
 
     /// <summary>Back to normal mode, with nothing remembered of the text before (a new text was opened).</summary>
     public void Reset()
@@ -101,13 +109,19 @@ internal sealed class VimMode
         _shown = null;
         _insertStart = null;
         _columnAt = -1;
+        _confirm = null;
         SetMode(Mode.Normal);
+        // The marks are places of the text before.
+        _marks.Clear();
+        _visual = null;
+        _jump = _edited = null;
     }
 
     /// <summary>Gives the editor back as it is without the keymap.</summary>
     public void Leave()
     {
         if (IsVisual) _editor.TextArea.ClearSelection();
+        _owner.Carets.Clear();
         _editor.TextArea.OverstrikeMode = false;
     }
 
@@ -118,6 +132,19 @@ internal sealed class VimMode
         _pending = string.Empty;
         _shown = _owner.Carets.All()[0];
         SetMode(Mode.Normal);
+    }
+
+    /// <summary>A command of a keybind profile ran at the carets: keys typed before it are forgotten, and a selection it made is visual mode.</summary>
+    public void OnCommand()
+    {
+        _pending = string.Empty;
+        _columnAt = -1;
+        if (_mode != Mode.Insert)
+        {
+            Sync();
+            if (_mode == Mode.Normal && _owner.Carets.Count == 0) Clamp();
+        }
+        ShowStatus();
     }
 
     /// <summary>A key was pressed in the text.</summary>
@@ -131,6 +158,12 @@ internal sealed class VimMode
         if (e.Key == Key.Escape || control && !shift && stroke.Name == "[")
         {
             Escape();
+            return true;
+        }
+        if (_mode == Mode.Confirm) return control || e.Key == Key.Tab || Special(e.Key) != '\0';
+        if (control && shift && e.Key == Key.V)
+        {
+            if (_mode != Mode.Prompt) PasteClipboard();
             return true;
         }
         if (_mode == Mode.Insert)
@@ -166,6 +199,7 @@ internal sealed class VimMode
                 Key.E => ScrollDown,
                 Key.Y => ScrollUp,
                 Key.R => Redo,
+                Key.V => BlockKey,
                 _ => '\0',
             };
             if (command == '\0') return false;
@@ -185,6 +219,7 @@ internal sealed class VimMode
     /// <returns>Whether it was used; in insert mode it is typed into the script.</returns>
     public bool OnText(string text)
     {
+        Record(text);
         if (_mode == Mode.Insert) return false;
         for (int index = 0; index < text.Length; index++)
         {
@@ -219,6 +254,7 @@ internal sealed class VimMode
 
     private void SetMode(Mode mode)
     {
+        if (IsVisual && mode is not (Mode.Visual or Mode.VisualLine or Mode.VisualBlock) && !_repeating) RememberVisual();
         _mode = mode;
         // Writing over the text has the block caret, which is the one of normal mode.
         _editor.TextArea.OverstrikeMode = mode != Mode.Insert;
@@ -232,10 +268,13 @@ internal sealed class VimMode
             Mode.Insert => "-- INSERT --",
             Mode.Visual => "-- VISUAL --",
             Mode.VisualLine => "-- VISUAL LINE --",
+            Mode.VisualBlock => "-- VISUAL BLOCK --",
             Mode.Prompt => _prompt,
+            Mode.Confirm => _confirm?.Question ?? string.Empty,
             _ => "-- NORMAL --",
         };
         string typed = string.Concat(_pending.Where(c => c is > ' ' and < Left));
+        if (_recording is not null) status += "  recording @" + _recordingTo;
         if (typed.Length > 0) status += "  " + typed;
         if (status == _status) return;
         _status = status;
@@ -247,7 +286,13 @@ internal sealed class VimMode
         _owner.HidePopups();
         _pending = string.Empty;
         if (_mode == Mode.Insert) LeaveInsert();
-        else if (_mode == Mode.Prompt && _promptFrom is Mode.Visual or Mode.VisualLine) SetMode(_promptFrom);
+        else if (_mode == Mode.Confirm) EndConfirm();
+        else if (_mode == Mode.Prompt && _promptFrom is Mode.Visual or Mode.VisualLine or Mode.VisualBlock)
+        {
+            // The selection is still there, and so are the carets of a block.
+            SetMode(_promptFrom);
+            return;
+        }
         else
         {
             Sync();
@@ -262,6 +307,11 @@ internal sealed class VimMode
 
     private void Feed(char key)
     {
+        if (_mode == Mode.Confirm)
+        {
+            Answer(key);
+            return;
+        }
         if (_mode == Mode.Prompt)
         {
             _prompt += key;
@@ -280,13 +330,16 @@ internal sealed class VimMode
         if (verdict != Verdict.Incomplete)
         {
             _pending = string.Empty;
+            if (verdict == Verdict.Invalid) _failed = true;
             if (_changed && !_repeating) _last = new Change(keys, _span, string.Empty);
+            if (_changed) _edited = MarkAt(_editor.CaretOffset);
             if (_mode == Mode.Normal) Clamp();
             // The column of j and k is that of the caret again as soon as anything else moved it.
             _columnAt = _keepColumn ? _editor.CaretOffset : -1;
-            if (!_keepScroll) _editor.TextArea.Caret.BringCaretToView();
+            if (!_keepScroll && !_playing) _editor.TextArea.Caret.BringCaretToView();
         }
         ShowStatus();
+        if (_frames.Count > 0) Play();
     }
 
     // Takes over what the mouse or a key of the editor did since the last command: a selection is visual mode, none is normal mode.
@@ -303,9 +356,10 @@ internal sealed class VimMode
                 return;
             }
         }
+        if (_mode == Mode.VisualBlock && _blockShown == (selection, _owner.Carets.Count)) return;
         if (IsVisual)
         {
-            (int start, int end) = VisualRange();
+            (int start, int end) = _mode == Mode.VisualBlock ? (-1, -1) : VisualRange();
             if (selection.Start == start && selection.End == end && !selection.IsEmpty) return;
             if (selection.IsEmpty)
             {
@@ -334,13 +388,19 @@ internal sealed class VimMode
         string text = Text;
         int first = Math.Clamp(Math.Min(_anchor, _cursor), 0, text.Length);
         int last = Math.Clamp(Math.Max(_anchor, _cursor), 0, text.Length);
-        if (_mode == Mode.VisualLine) return (VimText.LineStart(text, first), VimText.NextLine(text, last));
+        // Of a block these are its lines; what is in it says Segments.
+        if (_mode is Mode.VisualLine or Mode.VisualBlock) return (VimText.LineStart(text, first), VimText.NextLine(text, last));
         // On a line end the whole of it is selected.
         return (first, last == VimText.LineEnd(text, last) ? VimText.NextLine(text, last) : last + 1);
     }
 
     private void ShowVisual()
     {
+        if (_mode == Mode.VisualBlock)
+        {
+            ShowBlock();
+            return;
+        }
         _owner.Carets.Clear();
         _owner.Folding.Reveal(_cursor);
         (int start, int end) = VisualRange();
@@ -369,14 +429,18 @@ internal sealed class VimMode
         if (IsVisual && Visual(keys, at, count, register) is { } visual) return visual;
         if (!IsVisual && OperatorAt(keys, at) is { } name) return Operator(name, keys, at + name.Length, count, register);
         if (!IsVisual && Simple(keys, at, count, register) is { } simple) return simple;
-        if (Shared(keys, at) is { } shared) return shared;
+        if (Shared(keys, at, count) is { } shared) return shared;
 
         int caret = IsVisual ? _cursor : _editor.CaretOffset;
         Verdict verdict = ReadMotion(keys, at, caret, count, null, out Motion motion);
         if (verdict != Verdict.Done) return verdict;
+        // A movement that stays where it is failed, which is what ends a macro that goes down line by line.
+        if (motion.Target == caret && keys[at] is 'h' or 'l' or 'j' or 'k' or 'w' or 'W' or 'b' or 'B' or 'e' or 'E' or '+' or '-' or '\r' or Left or Right or Up or Down) _failed = true;
+        if (IsJump(keys, at)) _jump = MarkAt(caret);
         if (IsVisual)
         {
             _cursor = motion.Target;
+            if (_mode == Mode.VisualBlock) KeepBlockColumn(keys, at);
             ShowVisual();
         }
         else _owner.SetCaret(motion.Target);
@@ -461,8 +525,8 @@ internal sealed class VimMode
                 Insert(caret, 1);
                 if (_mode == Mode.Insert) _editor.TextArea.OverstrikeMode = true;
                 return Verdict.Done;
-            case 'x': return lineEnd > caret ? Operate("d", caret, Math.Min(lineEnd, caret + times), false, register, 1) : Verdict.Done;
-            case 'X': return caret > lineStart ? Operate("d", Math.Max(lineStart, caret - times), caret, false, register, 1) : Verdict.Done;
+            case 'x': return lineEnd > caret ? Operate("d", caret, Math.Min(lineEnd, caret + times), false, register, 1) : Verdict.Invalid;
+            case 'X': return caret > lineStart ? Operate("d", Math.Max(lineStart, caret - times), caret, false, register, 1) : Verdict.Invalid;
             case 's': return Operate("c", caret, Math.Min(lineEnd, caret + times), false, register, 1);
             case 'S': return Execute((register == '\0' ? string.Empty : "\"" + register) + times + "cc");
             case 'D' or 'C' or 'Y': return Execute((register == '\0' ? string.Empty : "\"" + register) + times + char.ToLowerInvariant(keys[at]) + "$");
@@ -480,7 +544,8 @@ internal sealed class VimMode
                 });
                 return Changed();
             case '~':
-                if (lineEnd == caret || !CanEdit()) return Verdict.Done;
+                if (lineEnd == caret) return Verdict.Invalid;
+                if (!CanEdit()) return Verdict.Done;
                 int swapped = Math.Min(lineEnd, caret + times);
                 _owner.Edit((before, _) => LineEditing.ChangeCase(before, [new TextSelection(caret, swapped)], CaseChange.Swap));
                 _owner.SetCaret(swapped);
@@ -493,9 +558,9 @@ internal sealed class VimMode
                 _editor.Document.Replace(caret, times, split ? NewLine(text) : new string(keys[at + 1], times));
                 _owner.SetCaret(split ? caret + NewLine(text).Length : caret + times - 1);
                 return Changed();
-            case 'v' or 'V':
+            case 'v' or 'V' or BlockKey:
                 _anchor = _cursor = caret;
-                SetMode(keys[at] == 'v' ? Mode.Visual : Mode.VisualLine);
+                StartVisual(keys[at]);
                 ShowVisual();
                 return Verdict.Done;
             case 'Z':
@@ -513,14 +578,17 @@ internal sealed class VimMode
         int times = Math.Max(1, count);
         switch (keys[at])
         {
-            case 'v' or 'V':
-                Mode wanted = keys[at] == 'v' ? Mode.Visual : Mode.VisualLine;
-                if (_mode == wanted)
+            case 'v' or 'V' or BlockKey:
+                if (_mode == ModeOf(keys[at]))
                 {
                     Escape();
                     return Verdict.Done;
                 }
-                SetMode(wanted);
+                StartVisual(keys[at]);
+                ShowVisual();
+                return Verdict.Done;
+            case 'O' when _mode == Mode.VisualBlock:
+                SwapBlockSides();
                 ShowVisual();
                 return Verdict.Done;
             case 'o' or 'O':
@@ -537,6 +605,7 @@ internal sealed class VimMode
                 return Verdict.Done;
             case 'r' when at + 1 >= keys.Length: return Verdict.Incomplete;
         }
+        if (_mode == Mode.VisualBlock && BlockCommand(keys, at, times, register) is { } block) return block;
 
         (string? name, bool lines) = keys[at] switch
         {
@@ -555,10 +624,11 @@ internal sealed class VimMode
         };
         if (name is null) return null;
         (int start, int end) = VisualRange();
-        bool linewise = lines || _mode == Mode.VisualLine;
+        bool linewise = lines || _mode is Mode.VisualLine or Mode.VisualBlock;
         if (linewise) (start, end) = (VimText.LineStart(text, start), VimText.NextLine(text, Math.Max(start, end - 1)));
         _span = new Span(linewise, text.AsSpan(start, Math.Max(0, end - 1 - start)).Count('\n'), end - start);
         SetMode(Mode.Normal);
+        _owner.Carets.Clear();
         _owner.SetCaret(start);
         switch (name)
         {
@@ -581,13 +651,18 @@ internal sealed class VimMode
     }
 
     // Commands normal and visual mode both have; null when the keys are none.
-    private Verdict? Shared(string keys, int at)
+    private Verdict? Shared(string keys, int at, int count)
     {
         switch (keys[at])
         {
+            case 'q' or '@': return Macro(keys, at, count);
+            case 'm':
+                if (at + 1 >= keys.Length) return Verdict.Incomplete;
+                return SetMark(keys[at + 1], IsVisual ? _cursor : _editor.CaretOffset);
             case ':' or '/' or '?':
                 _promptFrom = _mode;
-                _prompt = keys[at].ToString();
+                // A command of visual mode is about its lines.
+                _prompt = keys[at] == ':' && IsVisual ? ":'<,'>" : keys[at].ToString();
                 // The keys typed so far are the prompt now.
                 _pending = string.Empty;
                 SetMode(Mode.Prompt);
@@ -598,8 +673,10 @@ internal sealed class VimMode
                 _keepScroll = true;
                 return Verdict.Done;
             case 'g':
+                if (keys[at + 1] == 'v') return VisualAgain();
                 if (keys[at + 1] is 'd' or 'D')
                 {
+                    _jump = MarkAt(_editor.CaretOffset);
                     _owner.RunCommand(EditorCommand.GoToDefinition);
                     // A definition in this script is selected to show it; Vim only goes there.
                     if (_shown is { } shown) _owner.SetCaret(shown.Start);
@@ -676,6 +753,15 @@ internal sealed class VimMode
                 for (int step = 0; step < times; step++) paragraph = VimText.Paragraph(text, paragraph, keys[at] == '}');
                 motion = new Motion(paragraph);
                 return Verdict.Done;
+            case '\'' or '`':
+                if (at + 1 >= keys.Length) return Verdict.Incomplete;
+                if (MarkOffset(keys[at + 1]) is not { } mark)
+                {
+                    _owner.ShowMessage("There is no mark " + keys[at + 1] + ".");
+                    return Verdict.Invalid;
+                }
+                motion = keys[at] == '`' ? new Motion(mark) : new Motion(VimText.FirstNonBlank(text, mark), Linewise: true);
+                return Verdict.Done;
             case '%':
                 // From the caret, or the first bracket after it in the line.
                 int bracket = caret;
@@ -696,8 +782,8 @@ internal sealed class VimMode
                 return SearchFrom(text, caret, search, keys[at] == 'n' ? search.Backwards : !search.Backwards, times, out motion);
             case '*' or '#':
                 if (LineEditing.WordAt(text, caret) is not { } name) return Verdict.Invalid;
-                s_search = new Search(text.Substring(name.Start, name.Length), true, keys[at] == '#');
-                return SearchFrom(text, name.Start, s_search, keys[at] == '#', times, out motion);
+                SearchFor(new Search(text.Substring(name.Start, name.Length), true, keys[at] == '#'));
+                return SearchFrom(text, name.Start, s_search!, keys[at] == '#', times, out motion);
             case HalfDown or HalfUp or PageDown or PageUp:
                 int page = Math.Max(1, (int)(_editor.TextArea.TextView.Bounds.Height / _editor.TextArea.TextView.DefaultLineHeight));
                 int lines = keys[at] is HalfDown or HalfUp ? Math.Max(1, page / 2) : Math.Max(1, page - 2) * times;
@@ -730,7 +816,7 @@ internal sealed class VimMode
     {
         TextDocument document = _editor.Document;
         DocumentLine from = document.GetLineByOffset(caret);
-        if (caret != _columnAt) _column = caret - from.Offset;
+        if (caret != _columnAt) _column = ColumnOf(text, caret);
         _keepColumn = operation is null;
         int number = from.LineNumber;
         int direction = Math.Sign(lines);
@@ -741,7 +827,7 @@ internal sealed class VimMode
             number = next;
         }
         DocumentLine line = document.GetLineByNumber(number);
-        motion = new Motion(line.Offset + Math.Min(_column, Math.Max(0, line.Length - 1)), Linewise: true);
+        motion = new Motion(AtColumn(text, line, _column), Linewise: true);
         // An operator needs a line to go to; dj on the last line does nothing.
         return number == from.LineNumber && operation is not null ? Verdict.Invalid : Verdict.Done;
     }
@@ -813,6 +899,7 @@ internal sealed class VimMode
     private bool CanEdit()
     {
         if (!_owner.IsReadOnly) return true;
+        _failed = true;
         _owner.ShowMessage("The text cannot be changed.");
         return false;
     }
@@ -909,6 +996,9 @@ internal sealed class VimMode
         _insertStart.MovementType = AnchorMovementType.BeforeInsertion;
         _insertStart.SurviveDeletion = true;
         _insertCount = times;
+        _insertReturn = null;
+        _insertRecorded = _recording?.Count ?? 0;
+        _insertCompleted = false;
         _insertLength = _editor.Document.TextLength;
         _pending = string.Empty;
         SetMode(Mode.Insert);
@@ -920,15 +1010,17 @@ internal sealed class VimMode
         TextDocument document = _editor.Document;
         int caret = _editor.CaretOffset;
         int start = _insertStart?.Offset ?? caret;
+        int carets = _owner.Carets.Count + 1;
         // Only what was typed in one go is known: when the caret was moved elsewhere there is nothing to repeat.
-        string inserted = caret > start && caret - start == document.TextLength - _insertLength ? document.GetText(start, caret - start) : string.Empty;
-        if (_insertCount > 1 && inserted.Length > 0 && !_owner.IsReadOnly)
+        string inserted = caret > start && (long)(caret - start) * carets == document.TextLength - _insertLength ? document.GetText(start, caret - start) : string.Empty;
+        if (_insertCount > 1 && carets == 1 && inserted.Length > 0 && !_owner.IsReadOnly)
         {
             string more = string.Concat(Enumerable.Repeat(inserted, Math.Min(_insertCount - 1, Math.Max(1, 1_000_000 / inserted.Length))));
             document.Insert(caret, more);
             caret += more.Length;
         }
         if (!_repeating && _last is not null) _last = _last with { Inserted = inserted };
+        RecordInserted(inserted);
         Print after = Print.Of(document.Text);
         if (after != _before)
         {
@@ -936,17 +1028,32 @@ internal sealed class VimMode
             if (_sessions.Count > MaximumSessions) _sessions.RemoveAt(0);
         }
         _insertStart = null;
+        _owner.Carets.Clear();
         _editor.TextArea.ClearSelection();
-        _editor.CaretOffset = caret > document.GetLineByOffset(caret).Offset ? caret - 1 : caret;
+        // After typing beside a block the caret is where the block began.
+        _editor.CaretOffset = _insertReturn is { } back ? Math.Min(back, document.TextLength) : caret > document.GetLineByOffset(caret).Offset ? caret - 1 : caret;
         SetMode(Mode.Normal);
     }
 
     private void DeleteWordBefore()
     {
-        int caret = _editor.CaretOffset;
+        if (!CanEdit()) return;
         string text = Text;
-        int start = caret == VimText.LineStart(text, caret) ? Math.Max(0, caret == 0 ? 0 : VimText.LineEnd(text, caret - 1)) : Math.Max(VimText.LineStart(text, caret), VimText.PreviousWord(text, caret, false));
-        if (caret > start && CanEdit()) _editor.Document.Remove(start, caret - start);
+        using (_editor.Document.RunUpdate())
+        {
+            // From the last caret to the first, so that the offsets before it stay right; the carets move with the text.
+            foreach (int caret in _owner.Carets.All().Select(selection => selection.Caret).Distinct().OrderDescending())
+            {
+                int start = caret == VimText.LineStart(text, caret) ? Math.Max(0, caret == 0 ? 0 : VimText.LineEnd(text, caret - 1)) : Math.Max(VimText.LineStart(text, caret), VimText.PreviousWord(text, caret, false));
+                if (caret > start) _editor.Document.Remove(start, caret - start);
+            }
+        }
+    }
+
+    // Writes at every caret, as typing does, but without what typing sets off (a list of suggestions, a closing bracket).
+    private void Write(string text)
+    {
+        if (!_owner.Carets.Replace(text, 0)) _editor.Document.Insert(_editor.CaretOffset, text);
     }
 
     private void Repeat(int count)
@@ -968,12 +1075,13 @@ internal sealed class VimMode
                 {
                     string text = Text;
                     _anchor = _editor.CaretOffset;
-                    _cursor = span.Linewise ? LineAfter(text, _anchor, span.Lines) : Math.Min(text.Length, _anchor + Math.Max(0, span.Length - 1));
-                    _mode = span.Linewise ? Mode.VisualLine : Mode.Visual;
+                    if (span.Block > 0) RepeatBlock(text, span);
+                    else _cursor = span.Linewise ? LineAfter(text, _anchor, span.Lines) : Math.Min(text.Length, _anchor + Math.Max(0, span.Length - 1));
+                    _mode = span.Block > 0 ? Mode.VisualBlock : span.Linewise ? Mode.VisualLine : Mode.Visual;
                 }
                 Execute(keys);
                 if (_mode != Mode.Insert) return;
-                if (last.Inserted.Length > 0) _editor.Document.Insert(_editor.CaretOffset, last.Inserted);
+                if (last.Inserted.Length > 0) Write(last.Inserted);
                 LeaveInsert();
             });
         }
@@ -1019,11 +1127,15 @@ internal sealed class VimMode
 
     private void Store(char register, string text, bool linewise, bool yank)
     {
-        if (register == '_') return;
         if (linewise && !text.EndsWith('\n')) text += NewLine(Text);
-        var stored = new Register(text, linewise);
+        Store(register, new Register(text, linewise), yank);
+    }
+
+    private void Store(char register, Register stored, bool yank)
+    {
+        if (register == '_') return;
         s_registers['"'] = stored;
-        if (register is '+' or '*') UiSafe.Fire(() => ClipboardHelper.SetTextAsync(_owner, text), "vim clipboard");
+        if (register is '+' or '*') UiSafe.Fire(() => ClipboardHelper.SetTextAsync(_owner, stored.Text), "vim clipboard");
         else if (register is not ('\0' or '"')) s_registers[char.ToLowerInvariant(register)] = stored;
         else if (yank) s_registers['0'] = stored;
     }
@@ -1052,6 +1164,11 @@ internal sealed class VimMode
 
     private Verdict Paste(bool after, int times, char register) => WithRegister(register, stored =>
     {
+        if (stored.Rows is not null)
+        {
+            PutBlock(stored, _editor.CaretOffset, after, times);
+            return;
+        }
         string text = Text;
         int caret = _editor.CaretOffset;
         string pasted = string.Concat(Enumerable.Repeat(stored.Text, Math.Min(times, Math.Max(1, 10_000_000 / Math.Max(1, stored.Text.Length)))));
@@ -1078,6 +1195,13 @@ internal sealed class VimMode
     {
         string text = Text;
         string newLine = NewLine(text);
+        if (stored.Rows is not null && !linewise)
+        {
+            if (keep) Store('\0', text[start..end], false, false);
+            _editor.Document.Remove(start, end - start);
+            PutBlock(stored, start, false, times);
+            return;
+        }
         string pasted = string.Concat(Enumerable.Repeat(stored.Text, Math.Min(times, 1000)));
         if (linewise && !stored.Linewise) pasted += newLine;
         if (!linewise && stored.Linewise) pasted = newLine + pasted;
@@ -1090,46 +1214,15 @@ internal sealed class VimMode
 
     private static string NewLine(string text) => text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
 
-    // ---- the command line --------------------------------------------------------------------------------------------------
-
-    private void RunPrompt()
-    {
-        char kind = _prompt[0];
-        string command = _prompt[1..];
-        SetMode(_promptFrom);
-        if (kind != ':')
-        {
-            if (command.Length > 0) s_search = new Search(command, false, kind == '?');
-            else if (s_search is not null) s_search = s_search with { Backwards = kind == '?' };
-            if (s_search is not null) Feed('n');
-            return;
-        }
-        // The commands are about the whole text: a selection ends.
-        if (IsVisual) Escape();
-        command = command.Trim();
-        switch (command)
-        {
-            case "": break;
-            case "w" or "write" or "w!": _owner.RequestSave(); break;
-            case "q" or "quit" or "q!": _owner.RequestClose(false); break;
-            case "wq" or "x" or "wq!" or "x!": _owner.RequestClose(true); break;
-            case "noh" or "nohlsearch": _owner.ShowMessage(string.Empty); break;
-            case "$": Feed('G'); break;
-            default:
-                if (int.TryParse(command, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int line)) _owner.GoToLine(line);
-                else _owner.ShowMessage("Not an editor command: " + command);
-                break;
-        }
-    }
-
     private readonly record struct Motion(int Target, bool Linewise = false, bool Inclusive = false);
 
-    private sealed record Register(string Text, bool Linewise);
+    // Rows are those of a block, which is this many columns wide.
+    private sealed record Register(string Text, bool Linewise, string[]? Rows = null, int Width = 0);
 
     private sealed record Search(string Query, bool Whole, bool Backwards);
 
-    // What visual mode covered, to do the same again from another place.
-    private readonly record struct Span(bool Linewise, int Lines, int Length);
+    // What visual mode covered, to do the same again from another place; a block has its number of columns.
+    private readonly record struct Span(bool Linewise, int Lines, int Length, int Block = 0);
 
     private sealed record Change(string Keys, Span? Span, string Inserted);
 

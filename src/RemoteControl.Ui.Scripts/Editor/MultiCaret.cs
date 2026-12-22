@@ -50,6 +50,12 @@ internal sealed class MultiCaret
         (int mainAnchor, int mainCaret) = MainRange();
         if (mainAnchor == anchor && mainCaret == caret) return;
         if (Ranges.Any(range => range.Anchor == anchor && range.Caret == caret)) return;
+        Append(anchor, caret);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void Append(int anchor, int caret)
+    {
         // A caret is never put in text a folded block hides: typing there would be unseen.
         Reveal?.Invoke(anchor);
         Reveal?.Invoke(caret);
@@ -58,7 +64,6 @@ internal sealed class MultiCaret
         TextAnchor c = Document.CreateAnchor(caret);
         c.MovementType = AnchorMovementType.AfterInsertion;
         _extra.Add((a, c));
-        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Every selection, the main one first.</summary>
@@ -81,7 +86,12 @@ internal sealed class MultiCaret
         if (main.IsEmpty) _area.ClearSelection();
         else _area.Selection = Selection.Create(_area, main.Start, main.End);
         _area.Caret.Offset = main.Caret;
-        foreach (TextSelection selection in selections.Skip(1)) Add(selection.Anchor, selection.Caret);
+        if (selections.Count == 1) return;
+        // Looked up in a set and told once: a block selection has as many carets as lines.
+        var seen = new HashSet<TextSelection> { main };
+        foreach (TextSelection selection in selections.Skip(1))
+            if (seen.Add(selection)) Append(selection.Anchor, selection.Caret);
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Removes the extra caret added last.</summary>

@@ -56,6 +56,7 @@ public sealed partial class ScriptEditorControl : UserControl
     private readonly FoldingController _folding = new();
     private readonly MultiCaret _carets;
     private readonly MultiCaretRenderer _caretRenderer;
+    private readonly MultiSelectionRenderer _selectionRenderer;
     private readonly DispatcherTimer _analysisTimer;
     private readonly DispatcherTimer _completionTimer;
     private readonly DispatcherTimer _hoverTimer;
@@ -133,8 +134,14 @@ public sealed partial class ScriptEditorControl : UserControl
         _folding.Attach(_editor);
         _carets = new MultiCaret(_editor.TextArea) { Reveal = offset => _folding.Reveal(offset) };
         _caretRenderer = new MultiCaretRenderer(_carets);
+        _selectionRenderer = new MultiSelectionRenderer(_carets);
+        textView.BackgroundRenderers.Add(_selectionRenderer);
         textView.BackgroundRenderers.Add(_caretRenderer);
-        _carets.Changed += (_, _) => textView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Caret);
+        _carets.Changed += (_, _) =>
+        {
+            textView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Selection);
+            textView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Caret);
+        };
 
         _minimap = new MinimapView { Name = "Minimap", Editor = _editor, IsVisible = false };
         _minimap.LineRequested += (_, line) => UiSafe.Run(() => GoToLine(line), "minimap mark");
@@ -185,7 +192,8 @@ public sealed partial class ScriptEditorControl : UserControl
         _editor.TextArea.SelectionChanged += UiSafe.Handler((_, _) => SelectionChanged?.Invoke(this, EventArgs.Empty), "editor selection");
         _editor.TextArea.TextView.ScrollOffsetChanged += UiSafe.Handler((_, _) => HideHover(), "editor scroll");
         AddHandler(KeyDownEvent, UiSafe.Handler<KeyEventArgs>((_, e) => OnPreviewKeyDown(e), "editor key"), RoutingStrategies.Tunnel);
-        AddHandler(KeyUpEvent, UiSafe.Handler<KeyEventArgs>((_, e) => { if (e.Key == Key.S) _ctrlSDown = false; }, "editor key up"), RoutingStrategies.Tunnel);
+        AddHandler(LostFocusEvent, UiSafe.Handler<RoutedEventArgs>((_, _) => _heldKey = null, "editor focus"), RoutingStrategies.Bubble, true);
+        AddHandler(KeyUpEvent, UiSafe.Handler<KeyEventArgs>((_, e) => { if (e.Key == Key.S) _ctrlSDown = false; if (e.Key == _heldKey) _heldKey = null; }, "editor key up"), RoutingStrategies.Tunnel);
         _editor.TextArea.AddHandler(TextInputEvent, UiSafe.Handler<TextInputEventArgs>((_, e) => OnPreviewTextInput(e), "editor text input"), RoutingStrategies.Tunnel);
         _editor.TextArea.TextEntered += UiSafe.Handler<TextInputEventArgs>((_, e) => OnTextEntered(e), "editor text entered");
         _editor.TextArea.AddHandler(PointerPressedEvent, UiSafe.Handler<PointerPressedEventArgs>((_, e) => OnPreviewPointerPressed(e), "editor click"), RoutingStrategies.Tunnel);
@@ -563,6 +571,7 @@ public sealed partial class ScriptEditorControl : UserControl
         _editor.Document.Replace(result.ReplaceStart, result.ReplaceLength, row.Item.InsertText);
         _editor.CaretOffset = Math.Clamp(result.ReplaceStart + row.Item.InsertText.Length, 0, _editor.Document.TextLength);
         _editor.TextArea.Focus();
+        _vim?.OnCompleted();
         return true;
     }
 
@@ -713,7 +722,7 @@ public sealed partial class ScriptEditorControl : UserControl
         _hintGenerator.ApplyTheme(theme);
         _bracketRenderer.Brush = EditorTheme.Brush(theme.BracketMatchBackground, Color.FromArgb(80, 128, 160, 255));
         _caretRenderer.CaretPen = new Pen(_editor.TextArea.CaretBrush, 1.5);
-        _caretRenderer.SelectionBrush = _editor.TextArea.SelectionBrush;
+        _selectionRenderer.SelectionBrush = _editor.TextArea.SelectionBrush;
         _minimap.Background = _editor.Background;
         _minimap.LineBrush = new SolidColorBrush(EditorTheme.ToColor(theme.Foreground), 0.45);
         _minimap.StripBrush = new SolidColorBrush(EditorTheme.ToColor(theme.Foreground), 0.15);
@@ -1017,8 +1026,7 @@ public sealed partial class ScriptEditorControl : UserControl
                 case Key.L when IsTextFocused(): SelectLine(); e.Handled = true; return;
                 case Key.D when IsTextFocused(): _carets.SelectNextOccurrence(); e.Handled = true; return;
                 case Key.Space when IsTextFocused():
-                    _completionArmed = true;
-                    OpenCompletion(CompletionTrigger.UserRequested);
+                    AskForCompletion();
                     e.Handled = true;
                     return;
             }
@@ -1057,6 +1065,12 @@ public sealed partial class ScriptEditorControl : UserControl
             _editor.CaretOffset = line.Offset;
             e.Handled = true;
         }
+    }
+
+    private void AskForCompletion()
+    {
+        _completionArmed = true;
+        OpenCompletion(CompletionTrigger.UserRequested);
     }
 
     // Alt+0 folds every block and Alt+Shift+0 opens them; Ctrl+Shift+[ folds the block at the caret and Ctrl+Shift+] opens it.

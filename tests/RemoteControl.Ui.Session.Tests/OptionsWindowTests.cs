@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using RemoteControl.Core;
+using RemoteControl.Ui.Shell;
 using RemoteControl.Ui.TestKit;
 
 namespace RemoteControl.Ui.Session.Tests;
@@ -13,6 +14,8 @@ public sealed class OptionsWindowTests
     [
         OptionKeys.DontSavePassword, OptionKeys.GraphicalMenu, OptionKeys.DarkMode, OptionKeys.ShowBuddies, OptionKeys.WebBrowsers, OptionKeys.ColorLink,
         OptionKeys.ColorAlert, OptionKeys.TimestampFormat, OptionKeys.NoHtmlInPms, OptionKeys.NoHtmlImages, OptionKeys.ImportMissingFolder,
+        // Edited in a window of its own, which the Keybinds group opens.
+        OptionKeys.ScriptKeyProfiles,
     ];
 
     private static OptionsWindow Show(TestSession test) => test.Show(new OptionsWindow(test.Context), 460, 520);
@@ -226,6 +229,36 @@ public sealed class OptionsWindowTests
         test.Environment.SetOptions(o => o with { ScriptKeybinds = false });
         TestUi.Settle();
         Assert.False(keymap.IsEnabled);
+    }
+
+    [AvaloniaFact]
+    public void The_users_keybind_profiles_are_in_the_list_and_have_a_window()
+    {
+        using var test = new TestSession();
+        test.RecordTools(ToolIds.KeybindProfiles);
+        OptionsWindow window = Show(test);
+        SelectTabOf(window, window.Field(OptionKeys.ScriptKeymap)!);
+        Press(TestUi.Find<Button>(window, "KeybindProfilesButton"));
+        Assert.Equal(ToolIds.KeybindProfiles, Assert.Single(test.OpenedTools).ToolId);
+
+        var keymap = (ComboBox)window.Field(OptionKeys.ScriptKeymap)!;
+        var profile = new KeybindProfile("Mine", "vscode", new Dictionary<string, string>());
+        test.Environment.SetOptions(o => o with { ScriptKeybinds = true, ScriptKeymap = profile.OptionValue, ScriptKeyProfiles = KeybindProfiles.Write([profile]) });
+        TestUi.Settle();
+        Assert.Equal(5, keymap.Items.Count);
+        Assert.Equal("Mine", ((ComboBoxItem)keymap.SelectedItem!).Content);
+        Shots.Save(window, "options-keybind-profiles");
+        keymap.SelectedIndex = 0;
+        TestUi.Settle();
+        Assert.Equal("vscode", test.Environment.Options.ScriptKeymap);
+        keymap.SelectedIndex = 4;
+        TestUi.Settle();
+        Assert.Equal("custom:Mine", test.Environment.Options.ScriptKeymap);
+
+        test.Environment.SetOptions(o => o with { ScriptKeymap = "sublime", ScriptKeyProfiles = string.Empty });
+        TestUi.Settle();
+        Assert.Equal(4, keymap.Items.Count);
+        Assert.Equal("sublime", ((ComboBoxItem)keymap.SelectedItem!).Tag);
     }
 
     [AvaloniaFact]

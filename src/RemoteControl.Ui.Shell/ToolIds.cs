@@ -21,6 +21,9 @@ public static class ToolIds
     /// <summary>The RC options window (Ui.Session). One per session.</summary>
     public const string RcOptions = "options";
 
+    /// <summary>The window in which the user makes keybind profiles for the script editor (Ui.Scripts). One per session.</summary>
+    public const string KeybindProfiles = "keybindprofiles";
+
     /// <summary>The file browser (Ui.Files). One per session.</summary>
     public const string FileBrowser = "files";
 

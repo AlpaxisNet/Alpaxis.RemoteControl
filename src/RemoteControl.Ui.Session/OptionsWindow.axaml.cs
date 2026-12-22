@@ -129,6 +129,7 @@ internal sealed partial class OptionsWindow : RcWindow
         try
         {
             RcOptions options = Current;
+            FillKeybindProfiles(options);
             foreach ((string key, Control control) in _fields) Show(control, options.GetValue(key), key);
             syntaxtheme.IsEnabled = !options.SyncSyntaxTheme;
             backgroundtint.IsEnabled = !options.SyncBackgroundTint;
@@ -139,6 +140,15 @@ internal sealed partial class OptionsWindow : RcWindow
         {
             _loading = false;
         }
+    }
+
+    // The profiles of the user follow the built-in editors in the list; one that is chosen but not there is shown as chosen by SelectInCombo.
+    private void FillKeybindProfiles(RcOptions options)
+    {
+        foreach (ComboBoxItem item in scriptkeymap.Items.OfType<ComboBoxItem>().Where(item => item.Tag is string tag && tag.StartsWith(KeybindProfiles.OptionPrefix, StringComparison.Ordinal)).ToArray())
+            scriptkeymap.Items.Remove(item);
+        foreach (KeybindProfile profile in KeybindProfiles.Parse(options.ScriptKeyProfiles))
+            scriptkeymap.Items.Add(new ComboBoxItem { Content = profile.Name, Tag = profile.OptionValue });
     }
 
     private void Show(Control control, string value, string key)
@@ -238,6 +248,7 @@ internal sealed partial class OptionsWindow : RcWindow
         }, "Options.syncbackgroundtint.apply");
         globalhotkey.AddHandler(KeyDownEvent, UiSafe.Handler<KeyEventArgs>((_, e) => OnHotkeyKey(e), "Options.Hotkey"), RoutingStrategies.Tunnel);
         HotkeyOk.Click += UiSafe.Handler<RoutedEventArgs>((_, _) => SaveHotkey(), "Options.HotkeyOk");
+        KeybindProfilesButton.Click += UiSafe.Handler<RoutedEventArgs>((_, _) => _context.OpenTool(ToolIds.KeybindProfiles), "Options.KeybindProfiles");
         ResetApprovals.Click += UiSafe.Handler<RoutedEventArgs>((_, _) =>
             Update(options => options with { McpApproveWeapon = false, McpApproveClass = false, McpApproveNpc = false }), "Options.ResetApprovals");
         GenerateToken.Click += UiSafe.Handler<RoutedEventArgs>((_, _) =>

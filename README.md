@@ -140,12 +140,32 @@ caret and are one undo step; commenting never touches a line such as `//#CLIENTS
 | Fold / unfold everything | Ctrl+K Ctrl+0 / Ctrl+K Ctrl+J | Ctrl+Shift+- / Ctrl+Shift++ | Ctrl+K Ctrl+1 / Ctrl+K Ctrl+J |
 | Redo | Ctrl+Shift+Z | Ctrl+Shift+Z | Ctrl+Shift+Z |
 
-**Neovim** has its modes: normal, insert, replace, visual and visual line, with the mode shown beside the line number. It knows counts, registers
+**Neovim** has its modes: normal, insert, replace, visual, visual line and visual block, with the mode shown beside the line number. It knows counts, registers
 (`"a` to `"z`, `"0`, `"_`, and `"+` for the clipboard), `.`, `u` and Ctrl+R; the operators `d c y > < gc g~ gu gU` with movements
 (`h j k l w b e ge 0 ^ $ gg G { } % f t ; , H M L`) and text objects (`iw a" i( i{ ip` and so on); `x X s S D C Y r R ~ J p P o O`;
 searching with `/ ? n N * #` (plain text, no patterns); `gd`, `grr` and `K` for the definition, the uses and the documentation;
-`za zc zo zM zR` and `zz zt zb`; and `:w :q :wq :x :noh :123`. `:q` asks when there are unsaved changes. Visual block mode, macros, marks and `:s`
-are not there (Ctrl+H replaces, Ctrl+V pastes).
+`za zc zo zM zR` and `zz zt zb`; and `:w :q :wq :x :noh :123`. `:q` asks when there are unsaved changes. It also has:
+
+- **Visual block** (Ctrl+V): `d c y p r ~ u U > <`, `I` and `A` on every line of the block (you see the text on all of them while you type), `$` to
+  reach every line end, `o` and `O` to change corner, and `gv` to select the last selection again. Because Ctrl+V is the block, **pasting is
+  Ctrl+Shift+V**, `"+p`, or Ctrl+V in insert mode.
+- **Macros**: `qa` ... `q` records, `@a` runs, `@@` runs the last one again, `5@a` five times, `qA` adds to it. A macro ends at the first command
+  that fails and after five seconds at most, and one `u` takes all of it back. Macros are kept until the program closes, apart from the
+  registers of text.
+- **Marks**: `ma` sets, `` `a `` goes to the place and `'a` to its line, also after an operator (`d'a`); `''` goes back to where you jumped from,
+  `'.` to the last change, `'<` and `'>` to the ends of the last selection. Capital letters are marks of the same script too.
+- **`:s`**: `:s/old/new/`, `:%s/old/new/g`, and the ranges `:2,5s`, `:.,+3s`, `:'a,$s` and `:'<,'>s` (typed for you when you press `:` with a
+  selection). The flags are `g`, `c` (asks: y, n, a, q, l), `i`, `I`, `n` (only counts) and `e`. The pattern is one of Vim (`\(..\)`, `\|`, `\+`, `\<`,
+  `\v`, `\zs`), and `&`, `\1`, `\r`, `\u` and `\U` work in the replacement. `:s` alone and `@:` do the last one again. Lookaround and `\=` are not there.
+
+**Your own profiles:** "Create your own keybind profiles..." below that list opens a window that shows every command with its keys. A profile
+inherits the keys of one of the editors (or none) and holds only what you change, so corrections of the built-in keys reach it too. With "+"
+you press a new key, or pick the one another editor has for the command; "×" takes a key away; "Add all keys of..." adds everything of an
+editor that is still free. "Copy as text" puts a profile on the clipboard, to paste in a chat, and "Import..." adds one that somebody shared; what
+this version does not know is left out and named, and your own profiles are never replaced. A key has one command, so giving it to another takes it from the one that had it, and the window says which. Keys can
+be a pair (Ctrl+K Ctrl+C). Saving, closing, undo and the completion list can have keys of their own as well. A profile that inherits Neovim has
+its modes, with your keys on top. Changes are saved at once (`scriptkeyprofiles`) and open editors follow them. A key you take out does what it
+does without keybinds.
 
 ## Your files
 
