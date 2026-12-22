@@ -45,7 +45,7 @@ Remote Control discovers extensions in two locations:
 | Scope | Location | Description |
 |---|---|---|
 | **Application** | `<RemoteControlDir>/extensions/<extension_folder>/` | Installed alongside the RC binary; shared by all users on the installation. |
-| **User** | `%LOCALAPPDATA%\GScriptRC\extensions\<extension_folder>/`<br>*(Linux: `~/.config/GScriptRC/extensions/`; `~/.local/share/GScriptRC/extensions/`, where the C++ version kept them, is still read when it exists)* | User-specific extensions; persistent across app updates. |
+| **User** | `%APPDATA%\Alpaxis\RC\extensions\<extension_folder>/`<br>*(Linux: `~/.alpaxis/RC/extensions/`; `~/.local/share/GScriptRC/extensions/`, where the C++ version kept them, is still read when it exists)* | User-specific extensions; persistent across app updates. |
 
 Each extension must be placed in its own subfolder containing the manifest file (e.g., `extensions/my-tool/extension.json`).
 

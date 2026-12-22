@@ -107,7 +107,8 @@ Blocks and multi-line comments fold with a box in the margin and a line down to 
 
 ## Your files
 
-Everything of yours is in one folder: `%LOCALAPPDATA%\GScriptRC` on Windows, `~/.config/GScriptRC` on Linux.
+Everything of yours is in one folder: `%APPDATA%\Alpaxis\RC` on Windows, `~/.alpaxis/RC` on Linux. The folder of versions before 1.3.36
+(`%LOCALAPPDATA%\GScriptRC`, `~/.config/GScriptRC`) is moved there on the first start.
 
 | File or folder | What it is |
 | --- | --- |
