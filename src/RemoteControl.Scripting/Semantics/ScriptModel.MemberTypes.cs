@@ -56,9 +56,33 @@ public sealed partial class ScriptModel
 
         // The member of a scope and name at a place, made on first sight. A plain access makes a dynamic member plain. Null when
         // the ledger is full.
-        public MemberEntry? Enter(string foldedScope, string name, bool dynamic, Spot spot)
+        public MemberEntry? Enter(string foldedScope, string name, bool dynamic, Spot spot) =>
+            Enter(model.GroupFor(foldedScope, spot), foldedScope, name, dynamic, spot);
+
+        // The variables a name without a scope is written to: the one of temp or of the object when there is one, else the one of
+        // the function and the one of the side.
+        public IEnumerable<MemberEntry> EnterBare(string name, Spot spot)
         {
-            MemberGroup group = model.GroupFor(foldedScope, spot);
+            if (FindScoped(name, spot) is { } scoped)
+            {
+                return [scoped];
+            }
+
+            MemberEntry? own = Enter(BareGroup(spot.Function, spot.Side), NoScope, name, dynamic: false, spot);
+            MemberEntry? shared = spot.Function < 0 ? null : Enter(BareGroup(-1, spot.Side), NoScope, name, dynamic: false, spot);
+            return new[] { own, shared }.OfType<MemberEntry>();
+        }
+
+        // The variable a name without a scope is read from.
+        public MemberEntry? FindBare(string name, Spot spot) =>
+            FindScoped(name, spot) ?? At(BareGroup(spot.Function, spot.Side), name) ?? At(BareGroup(-1, spot.Side), name);
+
+        private MemberEntry? FindScoped(string name, Spot spot) => Find("temp", name, spot) ?? Find("this", name, spot) ?? Find("thiso", name, spot);
+
+        private MemberEntry? At(MemberGroup group, string name) => Slots.TryGetValue((group, FoldName(name)), out int slot) ? Entries[slot] : null;
+
+        private MemberEntry? Enter(MemberGroup group, string foldedScope, string name, bool dynamic, Spot spot)
+        {
             var slot = (group, FoldName(name));
             if (Slots.TryGetValue(slot, out int known))
             {
@@ -78,14 +102,13 @@ public sealed partial class ScriptModel
                 "this" => model._scopes[spot.ObjectBlock].Key,
                 _ => string.Empty,
             };
-            var entry = new MemberEntry(foldedScope, name, group, owner, spot.Side, foldedScope == "temp" ? spot.Function : -1, dynamic);
+            var entry = new MemberEntry(foldedScope, name, group, owner, spot.Side, foldedScope is "temp" or NoScope ? group.Function : -1, dynamic);
             Slots.Add(slot, Entries.Count);
             Entries.Add(entry);
             return entry;
         }
 
-        public MemberEntry? Find(string scope, string name, Spot spot) =>
-            Slots.TryGetValue((model.GroupFor(FoldName(scope), spot), FoldName(name)), out int slot) ? Entries[slot] : null;
+        public MemberEntry? Find(string scope, string name, Spot spot) => At(model.GroupFor(FoldName(scope), spot), name);
     }
 
     // Settles what the accesses and calls collected in step 1 say. Split in two files: this one types values and parameters,
@@ -135,14 +158,11 @@ public sealed partial class ScriptModel
 
                 string element = access.ListStart >= 0 ? ObjectTypes.ElementOf(GuessAt(access.ListStart, access.Where).Type) : string.Empty;
                 string scope = FoldName(_view[access.Head].Text);
-                foreach (string name in names)
+                IEnumerable<MemberEntry> entries = access.IsBare
+                    ? Ledger.EnterBare(names[0], access.Where)
+                    : names.Select(name => Ledger.Enter(scope, name, dynamic: access.Plain < 0, access.Where)).OfType<MemberEntry>();
+                foreach (MemberEntry entry in entries)
                 {
-                    MemberEntry? entry = Ledger.Enter(scope, name, dynamic: access.Plain < 0, access.Where);
-                    if (entry is null)
-                    {
-                        continue;
-                    }
-
                     if (access.Assigned >= 0)
                     {
                         entry.Take(assigned);
@@ -303,6 +323,7 @@ public sealed partial class ScriptModel
             if (_view.IsSymbol(next, "("))
             {
                 guess = FinderGuess(word, next);
+                certain = false;
                 next = _view.PartnerOf(next) + 1;
                 if (next == 0)
                 {
@@ -329,9 +350,14 @@ public sealed partial class ScriptModel
                     return Guess.Nothing;
                 }
             }
-            else if (spot.Function >= 0 && _model._functions[spot.Function].Parameters.Any(parameter => FoldName(parameter) == word))
+            else if (_model.IsParameter(word, spot.Function))
             {
                 guess = ParameterTypes[spot.Function] is { } typed && typed.TryGetValue(word, out string? known) ? Guess.Of(known) : Guess.Nothing;
+            }
+            else if (!IsVariableScope(word) && Ledger.FindBare(word, spot) is { } variable)
+            {
+                guess = new Guess(variable.Type, variable.Argument, variable.Values);
+                certain = false;
             }
             else
             {

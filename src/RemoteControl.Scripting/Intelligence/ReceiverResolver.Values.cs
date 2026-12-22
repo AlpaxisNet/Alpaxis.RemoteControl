@@ -15,14 +15,14 @@ public static partial class ReceiverResolver
         // finished when a ";", "{" or "}" lies between its "=" and the chain. One that is not is the one being typed only when
         // the chain continues its right-hand side (the token before the chain is an operator such as "=", "+", "(" or ",");
         // otherwise ("temp.v = somecall()" with no ";" yet, then "temp.v.") it is a statement of its own, and it wins.
-        private Receiver? LastFinishedAssignment(MemberInfo member, string scope, string name, int chainStart)
+        private Receiver? LastFinishedAssignment(MemberInfo member, int chainStart)
         {
             if (_base < 0)
             {
                 return null;
             }
 
-            string folded = ScriptModel.FoldName(name);
+            string folded = ScriptModel.FoldName(member.Name);
             bool finished = false;
             bool continuesValue = chainStart > 0 && _tokens[chainStart - 1].Kind == Gs2TokenKind.Operator
                 && _tokens[chainStart - 1].Text is not (")" or "]" or "}" or ";" or "{");
@@ -41,11 +41,8 @@ public static partial class ReceiverResolver
                 }
 
                 int nameToken = i - 1;
-                if (nameToken < 2 || !IsIdentifier(nameToken) || !IsOperator(nameToken - 1, ".") || !IsIdentifier(nameToken - 2)
-                    || IsOperator(nameToken - 3, ".")
-                    || ScriptModel.FoldName(_tokens[nameToken].Text) != folded
-                    || ScriptModel.FoldName(_tokens[nameToken - 2].Text) != scope
-                    || !ReferenceEquals(_model.FindMember(scope, name, _base + _tokens[nameToken - 2].Start), member))
+                if (!IsIdentifier(nameToken) || ScriptModel.FoldName(_tokens[nameToken].Text) != folded
+                    || !ReferenceEquals(VariableAt(nameToken), member))
                 {
                     continue;
                 }
@@ -66,6 +63,20 @@ public static partial class ReceiverResolver
             }
 
             return null;
+        }
+
+        // The variable that "scope.name", or a name without a scope, is at the token of its name; null for a name of something else.
+        private MemberInfo? VariableAt(int nameToken)
+        {
+            string name = _tokens[nameToken].Text;
+            if (!IsOperator(nameToken - 1, "."))
+            {
+                return _model.FindVariable(name, _base + _tokens[nameToken].Start);
+            }
+
+            return IsIdentifier(nameToken - 2) && !IsOperator(nameToken - 3, ".")
+                ? _model.FindMember(_tokens[nameToken - 2].Text, name, _base + _tokens[nameToken - 2].Start)
+                : null;
         }
 
         // A value that is one chain of steps from a word ("level.players[0]", "temp.list.addrow(0, "a")") and ends before a token;
@@ -154,8 +165,7 @@ public static partial class ReceiverResolver
             if (IsOperator(index + 1, "("))
             {
                 int close = Match(index + 1);
-                bool through = IsOperator(close + 1, ".") || IsOperator(close + 1, "[");
-                return close > index && !through && Finder(word, index + 1, close) is { } found
+                return close > index && EndsValue(close + 1) && Finder(word, index + 1, close) is { } found
                     ? (ObjectTypes.OfFunction(word), found.Name, [])
                     : (string.Empty, string.Empty, []);
             }
@@ -168,13 +178,19 @@ public static partial class ReceiverResolver
                     : (string.Empty, string.Empty, []);
             }
 
-            if (IsOperator(index + 1, ".") || IsOperator(index + 1, "["))
+            if (!EndsValue(index + 1))
             {
                 return (string.Empty, string.Empty, []);
             }
 
-            return (_model.TypeOfParameter(token.Text, offset), string.Empty, []);
+            return _model.FindVariable(token.Text, offset) is { } variable
+                ? (variable.Type, variable.TypeArgument, variable.Values)
+                : (_model.TypeOfParameter(token.Text, offset), string.Empty, []);
         }
+
+        // Whether a value is over before a token: no step ("." or "[") and no operator ("p == q" is not what p is) follows.
+        private bool EndsValue(int next) =>
+            next >= _count || _tokens[next].Kind != Gs2TokenKind.Operator || _tokens[next].Text is ";" or "," or ")" or "]" or "}";
 
         // The names that "a" @ temp.b @ ... between two tokens (the second excluded) can make: every part a string, a number or
         // a variable with known values, joined by "@", "SPC", "TAB" or "NL". Empty when they cannot be known.

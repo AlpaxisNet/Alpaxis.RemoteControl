@@ -66,6 +66,11 @@ public sealed partial class ScriptModel
     private static readonly ReadOnlyCollection<string> EmptyValues = new([]);
     private static readonly ReadOnlyCollection<MemberInfo> EmptyMembers = new([]);
 
+    // The scope of the variables written without one.
+    private const string NoScope = "";
+
+    // Every member, those without a scope included; Members leaves these out.
+    private IReadOnlyList<MemberInfo> _allMembers = EmptyMembers;
     private IReadOnlyList<MemberInfo> _members = EmptyMembers;
     private Dictionary<(MemberGroup Group, string Name), int> _memberSlots = [];
     private Dictionary<MemberGroup, ReadOnlyCollection<MemberInfo>> _membersByGroup = [];
@@ -111,8 +116,38 @@ public sealed partial class ScriptModel
             return null;
         }
 
-        return _memberSlots.TryGetValue((group, FoldName(name)), out int slot) ? _members[slot] : null;
+        return _memberSlots.TryGetValue((group, FoldName(name)), out int slot) ? _allMembers[slot] : null;
     }
+
+    /// <summary>
+    /// The variable that a name without a scope means at an offset. As in the game, the name is looked for in <c>temp</c>, then in the
+    /// object at the offset and in the script's own; else it is a variable that was given a value without a scope, first in the
+    /// function at the offset, then anywhere on its side.
+    /// </summary>
+    /// <param name="name">The name; names compare without case.</param>
+    /// <param name="offset">An offset in the text.</param>
+    /// <returns>The variable, or null when there is none or the name is a parameter there.</returns>
+    internal MemberInfo? FindVariable(string name, int offset)
+    {
+        int function = FunctionIndexAt(offset);
+        if (IsParameter(name, function))
+        {
+            return null;
+        }
+
+        string folded = FoldName(name);
+        ScriptSide side = SideAt(offset);
+        return FindMember("temp", name, offset) ?? FindMember("this", name, offset) ?? FindMember("thiso", name, offset)
+            ?? (_memberSlots.TryGetValue((BareGroup(function, side), folded), out int own)
+                || _memberSlots.TryGetValue((BareGroup(-1, side), folded), out own) ? _allMembers[own] : null);
+    }
+
+    private bool IsParameter(string name, int function) =>
+        function >= 0 && _functions[function].Parameters.Any(parameter => FoldName(parameter) == FoldName(name));
+
+    // Variables without a scope: one space per function, and one per side (function -1) with what any function gave them last. The
+    // same name often is something else in another function (the variable of a loop).
+    private static MemberGroup BareGroup(int function, ScriptSide side) => new(NoScope, function, string.Empty, side);
 
     /// <summary>
     /// The type of a parameter of the function whose body holds an offset, from the first call in this script that gives that
@@ -225,7 +260,8 @@ public sealed partial class ScriptModel
             list.Add(member);
         }
 
-        _members = members.AsReadOnly();
+        _allMembers = members;
+        _members = members.Where(member => member.Scope != NoScope).ToList().AsReadOnly();
         _memberSlots = ledger.Slots;
         _membersByGroup = grouped.ToDictionary(pair => pair.Key, pair => pair.Value.AsReadOnly());
     }

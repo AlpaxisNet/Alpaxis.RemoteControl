@@ -378,6 +378,11 @@ public static partial class ReceiverResolver
 
             // A parameter hides the global list of the same name ("players", "npcs").
             bool isParameter = _model.FunctionAt(_at)?.Parameters.Contains(written, StringComparer.OrdinalIgnoreCase) == true;
+            if (!isParameter && _model.FindVariable(written, _at) is { } variable)
+            {
+                return OfMember(variable, first);
+            }
+
             string type = isParameter ? _model.TypeOfParameter(written, _at) : ObjectTypes.OfVariable(word);
             return FromType(type, null, null, _api, _model) ?? Unknown;
         }
@@ -401,15 +406,11 @@ public static partial class ReceiverResolver
                 return table;
             }
 
-            if (_model.FindMember(scope, name, _at) is not { } member)
-            {
-                return Unknown;
-            }
-
-            return FromType(member.Type, member.TypeArgument, member.Values, _api, _model)
-                ?? LastFinishedAssignment(member, scope, name, scopeToken)
-                ?? Unknown;
+            return _model.FindMember(scope, name, _at) is { } member ? OfMember(member, scopeToken) : Unknown;
         }
+
+        private Receiver OfMember(MemberInfo member, int chainStart) =>
+            FromType(member.Type, member.TypeArgument, member.Values, _api, _model) ?? LastFinishedAssignment(member, chainStart) ?? Unknown;
 
         // "findplayer(...)" and the other functions whose object is known, with the literal they are given; null for another function.
         private Receiver? Finder(string word, int open, int close)

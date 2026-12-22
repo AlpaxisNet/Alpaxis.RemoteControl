@@ -6,8 +6,12 @@ public sealed partial class ScriptModel
 {
     // An access to a variable: Head is the scope word; Plain the name token of "scope.name" (-1 for "scope.(...)", whose
     // parentheses are Open and Close); Assigned the first token after "=" or ":=" (-1 without one); ListStart and ListStop the
-    // tokens of the list of "for (scope.name : list)" (-1 without one); Where the place of the scope word.
-    private readonly record struct AccessSite(int Head, int Plain, int Open, int Close, int Assigned, int ListStart, int ListStop, Spot Where);
+    // tokens of the list of "for (scope.name : list)" (-1 without one); Where the place of the scope word. A name without a scope
+    // has itself as its head.
+    private readonly record struct AccessSite(int Head, int Plain, int Open, int Close, int Assigned, int ListStart, int ListStop, Spot Where)
+    {
+        public bool IsBare => Head == Plain;
+    }
 
     // A call of a function this script declares: the token of its name and the place of that token.
     private readonly record struct CallSite(int Name, Spot Where);
@@ -215,6 +219,10 @@ public sealed partial class ScriptModel
                 {
                     Calls.Add(new CallSite(index, SpotAt(_view[index].Start)));
                 }
+                else if (BareAccess(index) is { } bare)
+                {
+                    Accesses.Add(bare);
+                }
             }
         }
 
@@ -260,6 +268,30 @@ public sealed partial class ScriptModel
                 return null;
             }
 
+            return Site(head, plain, open, close, last);
+        }
+
+        // A name without a scope that is given a value: "name = ...;" or "for (name : list)". Not a parameter, the default value of
+        // one ("f(a = 1)") or a property that a "new GuiControl() { ... }" sets.
+        private AccessSite? BareAccess(int index)
+        {
+            bool loop = _view.IsSymbol(index + 1, ":") && _view.IsSymbol(index - 1, "(") && _view.IsLoopWord(index - 2);
+            bool assignment = (_view.IsSymbol(index + 1, "=") || _view.IsSymbol(index + 1, ":="))
+                && !_view.IsSymbol(index - 1, "(") && !_view.IsSymbol(index - 1, ",");
+            if ((!loop && !assignment) || _view.IsScopeName(index))
+            {
+                return null;
+            }
+
+            AccessSite site = Site(index, index, -1, -1, index);
+            return _model.IsParameter(_view[index].Text, site.Where.Function) || _model._scopes[site.Where.ObjectBlock].Kind == ScopeKind.Gui
+                ? null
+                : site;
+        }
+
+        // The access from "head" to "last", with the value or the list it is given.
+        private AccessSite Site(int head, int plain, int open, int close, int last)
+        {
             int assigned = _view.IsSymbol(last + 1, "=") || _view.IsSymbol(last + 1, ":=") ? last + 2 : -1;
 
             // "for (scope.name : list)" or "foreach": the list runs from after the colon up to the parenthesis of the loop.
