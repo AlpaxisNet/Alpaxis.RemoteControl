@@ -134,6 +134,21 @@
               <CheckBox Name="scriptfolding" Content="Code folding" />
               <CheckBox Name="scriptusetabs" Content="Use real tabs for indentation" />
             </UniformGrid>
+            <Border Name="KeybindsGroup" BorderThickness="1" BorderBrush="{DynamicResource RcBorderBrush}" CornerRadius="3" Padding="6" Margin="0,4,0,0">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section" Margin="0" Text="Keybinds" />
+                <TextBlock Text="The keys of another code editor, on top of the usual ones." TextWrapping="Wrap" Opacity="0.7" />
+                <Grid ColumnDefinitions="Auto,*">
+                  <CheckBox Name="scriptkeybinds" Content="Use the keybinds of:" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <ComboBox Grid.Column="1" Name="scriptkeymap" HorizontalAlignment="Stretch">
+                    <ComboBoxItem Content="VS Code" Tag="vscode" />
+                    <ComboBoxItem Content="JetBrains" Tag="jetbrains" />
+                    <ComboBoxItem Content="Sublime Text" Tag="sublime" />
+                    <ComboBoxItem Content="Neovim" Tag="nvim" />
+                  </ComboBox>
+                </Grid>
+              </StackPanel>
+            </Border>
             <Border Name="ScriptIntelligenceGroup" BorderThickness="1" BorderBrush="{DynamicResource RcBorderBrush}" CornerRadius="3" Padding="6" Margin="0,4">
               <StackPanel Spacing="2">
                 <TextBlock Classes="section" Margin="0" Text="Script intelligence" />

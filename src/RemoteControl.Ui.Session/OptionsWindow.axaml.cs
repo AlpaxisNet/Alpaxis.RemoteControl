@@ -132,6 +132,7 @@ internal sealed partial class OptionsWindow : RcWindow
             foreach ((string key, Control control) in _fields) Show(control, options.GetValue(key), key);
             syntaxtheme.IsEnabled = !options.SyncSyntaxTheme;
             backgroundtint.IsEnabled = !options.SyncBackgroundTint;
+            scriptkeymap.IsEnabled = options.ScriptKeybinds;
             ShowIntelligenceEnabled(options.Lsp);
         }
         finally
@@ -321,6 +322,7 @@ internal sealed partial class OptionsWindow : RcWindow
         UiSafe.Run(() => _context.App.Options.SetValue(key, value, this), "Options.Set " + key);
         if (key == OptionKeys.SyncSyntaxTheme) syntaxtheme.IsEnabled = value != "true";
         if (key == OptionKeys.SyncBackgroundTint) backgroundtint.IsEnabled = value != "true";
+        if (key == OptionKeys.ScriptKeybinds) scriptkeymap.IsEnabled = value == "true";
         if (key == OptionKeys.Lsp) ShowIntelligenceEnabled(value == "true");
     }
 

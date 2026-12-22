@@ -180,6 +180,12 @@ public static class OptionKeys
     /// <summary>The key of <see cref="RcOptions.ScriptFolding"/>.</summary>
     public const string ScriptFolding = "scriptfolding";
 
+    /// <summary>The key of <see cref="RcOptions.ScriptKeybinds"/>.</summary>
+    public const string ScriptKeybinds = "scriptkeybinds";
+
+    /// <summary>The key of <see cref="RcOptions.ScriptKeymap"/>.</summary>
+    public const string ScriptKeymap = "scriptkeymap";
+
     /// <summary>The key of <see cref="RcOptions.AutocompleteSource"/>.</summary>
     public const string AutocompleteSource = "autocompletesource";
 

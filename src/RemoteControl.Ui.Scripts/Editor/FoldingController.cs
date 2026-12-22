@@ -191,6 +191,32 @@ internal sealed class FoldingController
         return opened;
     }
 
+    /// <summary>The line to go to when moving over folded blocks: a line one of them hides gives the next line that is shown.</summary>
+    /// <param name="lineNumber">The 1-based line wanted.</param>
+    /// <param name="direction">1 when moving down, -1 when moving up.</param>
+    /// <returns>The line; one past the last line when nothing is shown below.</returns>
+    internal int ShownLine(int lineNumber, int direction)
+    {
+        if (_manager is null || _editor is null) return lineNumber;
+        TextDocument document = _editor.Document;
+        bool moved = true;
+        while (moved && lineNumber >= 1 && lineNumber <= document.LineCount)
+        {
+            moved = false;
+            foreach (FoldingSection section in _manager.AllFoldings)
+            {
+                if (!section.IsFolded) continue;
+                int first = document.GetLineByOffset(section.StartOffset).LineNumber;
+                int last = document.GetLineByOffset(section.EndOffset).LineNumber;
+                if (lineNumber <= first || lineNumber > last) continue;
+                lineNumber = direction > 0 ? last + 1 : first;
+                moved = true;
+                break;
+            }
+        }
+        return lineNumber;
+    }
+
     /// <summary>Colours the margin and the placeholder of a folded block with a syntax theme.</summary>
     /// <param name="theme">The theme.</param>
     internal void ApplyTheme(SyntaxTheme theme)

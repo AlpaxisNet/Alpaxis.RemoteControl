@@ -105,6 +105,48 @@ The suggestion list is compact, like the suggest widget of VS Code but in the co
 
 Blocks and multi-line comments fold with a box in the margin and a line down to where they close, as in Notepad++ (off until you switch on `scriptfolding`, "Code folding", under Options > Script; Alt+0 folds all, Alt+Shift+0 opens all, Ctrl+Shift+[ and Ctrl+Shift+] fold and open the block at the caret).
 
+### Keybinds of other editors
+
+Off until you switch them on under Options > Script > "Keybinds" (`scriptkeybinds`), where you also choose whose keys to use (`scriptkeymap`:
+`vscode`, `jetbrains`, `sublime` or `nvim`). They come on top of the usual keys and win where both use the same one. The commands work at every
+caret and are one undo step; commenting never touches a line such as `//#CLIENTSIDE`.
+
+| | VS Code | JetBrains | Sublime Text |
+| --- | --- | --- | --- |
+| Move lines up / down | Alt+Up / Down | Alt+Shift+Up / Down, Ctrl+Shift+Up / Down | Ctrl+Shift+Up / Down |
+| Copy lines or the selection | Shift+Alt+Up / Down | Ctrl+D | Ctrl+Shift+D |
+| Delete lines | Ctrl+Shift+K | Ctrl+Y | Ctrl+Shift+K |
+| New line below / above | Ctrl+Enter / Ctrl+Shift+Enter | Shift+Enter / Ctrl+Alt+Enter | Ctrl+Enter / Ctrl+Shift+Enter |
+| Join lines | | Ctrl+Shift+J | Ctrl+J |
+| Indent / outdent | Ctrl+] / Ctrl+[ | | Ctrl+] / Ctrl+[ |
+| Line comment / block comment | Ctrl+/ / Shift+Alt+A | Ctrl+/ / Ctrl+Shift+/ | Ctrl+/ / Ctrl+Shift+/ |
+| Add / remove line comment | Ctrl+K Ctrl+C / Ctrl+K Ctrl+U | | |
+| Letter case | | Ctrl+Shift+U | Ctrl+K Ctrl+U / Ctrl+K Ctrl+L |
+| Delete to the end / start of the line | | | Ctrl+K Ctrl+K / Ctrl+K Ctrl+Backspace |
+| Format | Shift+Alt+F | Ctrl+Alt+L | |
+| Select lines | Ctrl+L | | Ctrl+L |
+| Select the next / every occurrence | Ctrl+D / Ctrl+Shift+L, Ctrl+F2 | Alt+J / Ctrl+Alt+Shift+J | Ctrl+D / Alt+F3 |
+| Let go of the last occurrence | | Alt+Shift+J | |
+| Caret above / below | Ctrl+Alt+Up / Down | Ctrl+Alt+Up / Down | Ctrl+Alt+Up / Down |
+| A caret on every selected line | Shift+Alt+I | Alt+Shift+G | Ctrl+Shift+L |
+| Grow / shrink the selection | Shift+Alt+Right / Left | Ctrl+W / Ctrl+Shift+W | Ctrl+Shift+A, Ctrl+Shift+Space (grow) |
+| Matching bracket | Ctrl+Shift+\ | Ctrl+Shift+M | Ctrl+M |
+| Previous / next function | | Alt+Up / Down | |
+| Find / replace | Ctrl+F / Ctrl+H | Ctrl+F / Ctrl+R | Ctrl+F / Ctrl+H |
+| Find next / previous | F3 / Shift+F3 | F3, Ctrl+L / Shift+F3, Ctrl+Shift+L | F3 / Shift+F3 |
+| Definition / where it is used | F12 / Shift+F12 | Ctrl+B / Alt+F7 | F12 / Shift+F12 |
+| Documentation of the name | Ctrl+K Ctrl+I | Ctrl+Q | |
+| Fold / unfold | Ctrl+Shift+[ / ] | Ctrl+- / Ctrl++ | Ctrl+Shift+[ / ] |
+| Fold / unfold everything | Ctrl+K Ctrl+0 / Ctrl+K Ctrl+J | Ctrl+Shift+- / Ctrl+Shift++ | Ctrl+K Ctrl+1 / Ctrl+K Ctrl+J |
+| Redo | Ctrl+Shift+Z | Ctrl+Shift+Z | Ctrl+Shift+Z |
+
+**Neovim** has its modes: normal, insert, replace, visual and visual line, with the mode shown beside the line number. It knows counts, registers
+(`"a` to `"z`, `"0`, `"_`, and `"+` for the clipboard), `.`, `u` and Ctrl+R; the operators `d c y > < gc g~ gu gU` with movements
+(`h j k l w b e ge 0 ^ $ gg G { } % f t ; , H M L`) and text objects (`iw a" i( i{ ip` and so on); `x X s S D C Y r R ~ J p P o O`;
+searching with `/ ? n N * #` (plain text, no patterns); `gd`, `grr` and `K` for the definition, the uses and the documentation;
+`za zc zo zM zR` and `zz zt zb`; and `:w :q :wq :x :noh :123`. `:q` asks when there are unsaved changes. Visual block mode, macros, marks and `:s`
+are not there (Ctrl+H replaces, Ctrl+V pastes).
+
 ## Your files
 
 Everything of yours is in one folder: `%APPDATA%\Alpaxis\RC` on Windows, `~/.alpaxis/RC` on Linux. The folder of versions before 1.3.36

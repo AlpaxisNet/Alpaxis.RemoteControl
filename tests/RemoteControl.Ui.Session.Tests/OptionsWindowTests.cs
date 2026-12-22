@@ -199,6 +199,36 @@ public sealed class OptionsWindowTests
     }
 
     [AvaloniaFact]
+    public void Keybinds_are_off_and_the_editor_is_chosen_once_they_are_on()
+    {
+        using var test = new TestSession();
+        OptionsWindow window = Show(test);
+        SelectTabOf(window, window.Field(OptionKeys.ScriptKeybinds)!);
+        var box = Assert.IsType<CheckBox>(window.Field(OptionKeys.ScriptKeybinds));
+        var keymap = Assert.IsType<ComboBox>(window.Field(OptionKeys.ScriptKeymap));
+        Assert.False(box.IsChecked);
+        Assert.False(keymap.IsEnabled);
+        Assert.Equal(["vscode", "jetbrains", "sublime", "nvim"], keymap.Items.OfType<ComboBoxItem>().Select(item => (string)item.Tag!));
+
+        box.IsChecked = true;
+        TestUi.Settle();
+        Assert.True(keymap.IsEnabled);
+        Assert.True(test.Environment.Options.ScriptKeybinds);
+        Assert.Equal("vscode", test.Environment.Options.ScriptKeymap);
+        keymap.SelectedIndex = 3;
+        TestUi.Settle();
+        Assert.Equal("nvim", test.Environment.Options.ScriptKeymap);
+        string saved = File.ReadAllText(test.Environment.Paths.OptionsFile).ReplaceLineEndings("\n");
+        Assert.Contains("\nscriptkeybinds=true\n", saved);
+        Assert.Contains("\nscriptkeymap=nvim\n", saved);
+        Shots.Save(window, "options-keybinds");
+
+        test.Environment.SetOptions(o => o with { ScriptKeybinds = false });
+        TestUi.Settle();
+        Assert.False(keymap.IsEnabled);
+    }
+
+    [AvaloniaFact]
     public void Choosing_a_theme_syncs_colours_tint_and_syntax_theme()
     {
         using var test = new TestSession(theme: "dark", options: o => o with { SyncColors = true, SyncSyntaxTheme = true, SyncBackgroundTint = true });

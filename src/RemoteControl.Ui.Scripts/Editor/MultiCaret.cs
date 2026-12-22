@@ -1,5 +1,6 @@
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
+using RemoteControl.Scripting;
 
 namespace RemoteControl.Ui.Scripts;
 
@@ -57,6 +58,37 @@ internal sealed class MultiCaret
         TextAnchor c = Document.CreateAnchor(caret);
         c.MovementType = AnchorMovementType.AfterInsertion;
         _extra.Add((a, c));
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Every selection, the main one first.</summary>
+    /// <returns>The selections.</returns>
+    public IReadOnlyList<TextSelection> All()
+    {
+        (int anchor, int caret) = MainRange();
+        return Ranges.Select(range => new TextSelection(range.Anchor, range.Caret)).Prepend(new TextSelection(anchor, caret)).ToArray();
+    }
+
+    /// <summary>Puts the carets of a command in place of the ones there are.</summary>
+    /// <param name="selections">The selections, the main one first; none leaves everything as it is.</param>
+    public void Set(IReadOnlyList<TextSelection> selections)
+    {
+        if (selections.Count == 0) return;
+        Clear();
+        TextSelection main = selections[0];
+        Reveal?.Invoke(main.Anchor);
+        Reveal?.Invoke(main.Caret);
+        if (main.IsEmpty) _area.ClearSelection();
+        else _area.Selection = Selection.Create(_area, main.Start, main.End);
+        _area.Caret.Offset = main.Caret;
+        foreach (TextSelection selection in selections.Skip(1)) Add(selection.Anchor, selection.Caret);
+    }
+
+    /// <summary>Removes the extra caret added last.</summary>
+    public void RemoveLast()
+    {
+        if (_extra.Count == 0) return;
+        _extra.RemoveAt(_extra.Count - 1);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

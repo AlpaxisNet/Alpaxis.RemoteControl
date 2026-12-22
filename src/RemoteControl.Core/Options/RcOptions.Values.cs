@@ -199,6 +199,16 @@ public sealed partial record RcOptions
     /// <summary>Fold blocks of a script with boxes and block lines in the editor margin; off until switched on. Key <c>scriptfolding</c>.</summary>
     public bool ScriptFolding { get; init; } = false;
 
+    /// <summary>Use the keys of another code editor (<see cref="ScriptKeymap"/>) in the script editor; off until switched on. Key <c>scriptkeybinds</c>.</summary>
+    public bool ScriptKeybinds { get; init; } = false;
+
+    /// <summary>
+    /// The code editor whose keys the script editor uses: <c>vscode</c>, <c>jetbrains</c>, <c>sublime</c> or <c>nvim</c>. Only used while
+    /// <see cref="ScriptKeybinds"/> is on. Key <c>scriptkeymap</c>.
+    /// </summary>
+    public string ScriptKeymap { get => _scriptKeymap; init => _scriptKeymap = value ?? string.Empty; }
+    private readonly string _scriptKeymap = "vscode";
+
     /// <summary>The autocomplete source, a URL or a path. Key <c>autocompletesource</c>.</summary>
     public string AutocompleteSource { get => _autocompleteSource; init => _autocompleteSource = value ?? string.Empty; }
     private readonly string _autocompleteSource = "https://api.gscript.dev/";
@@ -459,6 +469,8 @@ public sealed partial record RcOptions
         fields.Add(OptionField.Flag("lspparamhints", o => o.LspParameterHints, (o, v) => o with { LspParameterHints = v }));
         fields.Add(OptionField.Flag("scriptdiagnostics", o => o.ScriptDiagnostics, (o, v) => o with { ScriptDiagnostics = v }));
         fields.Add(OptionField.Flag("scriptfolding", o => o.ScriptFolding, (o, v) => o with { ScriptFolding = v }));
+        fields.Add(OptionField.Flag("scriptkeybinds", o => o.ScriptKeybinds, (o, v) => o with { ScriptKeybinds = v }));
+        fields.Add(OptionField.Text("scriptkeymap", o => o.ScriptKeymap, (o, v) => o with { ScriptKeymap = v }));
         fields.Add(OptionField.Text("autocompletesource", o => o.AutocompleteSource, (o, v) => o with { AutocompleteSource = v }));
         fields.Add(OptionField.Flag("separatenc", o => o.SeparateNc, (o, v) => o with { SeparateNc = v }));
         fields.Add(OptionField.Flag("rctimestamps", o => o.RcTimestamps, (o, v) => o with { RcTimestamps = v }));

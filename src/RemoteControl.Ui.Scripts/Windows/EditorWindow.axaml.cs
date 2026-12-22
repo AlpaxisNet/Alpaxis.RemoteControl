@@ -107,8 +107,14 @@ internal sealed partial class EditorWindow : RcWindow
         OnClosedOnce(() => { _tintTimer.Stop(); _geometryTimer.Stop(); _publishTimer.Stop(); });
 
         _editor.TextChanged += UiSafe.Handler((_, _) => OnTextChanged(), "editor text");
-        _editor.CaretLineChanged += UiSafe.Handler((_, _) => _lineStatus.Text = "Line: " + _editor.CaretLine, "editor line");
+        _editor.CaretLineChanged += UiSafe.Handler((_, _) => ShowLineStatus(), "editor line");
+        _editor.KeymapStatusChanged += UiSafe.Handler((_, _) => ShowLineStatus(), "editor keymap");
+        ShowLineStatus();
         _editor.SaveRequested += UiSafe.AsyncHandler(() => SaveAsync(), "editor save");
+        _editor.CloseRequested += UiSafe.AsyncHandler<bool>(async (_, save) =>
+        {
+            if (!save || !IsDirty || await SaveAsync().ConfigureAwait(true)) await RequestCloseAsync().ConfigureAwait(true);
+        }, "editor close");
         _scripts.Tracker.DirtyChanged += OnDirtyChanged;
         OnClosedOnce(() => _scripts.Tracker.DirtyChanged -= OnDirtyChanged);
 
@@ -465,6 +471,9 @@ internal sealed partial class EditorWindow : RcWindow
     }
 
     private void SetStatus(string text) => _status.Text = text;
+
+    // The line of the caret, and after it what the keymap says (the mode of Neovim, the first of two keys).
+    private void ShowLineStatus() => _lineStatus.Text = "Line: " + _editor.CaretLine + (_editor.KeymapStatus.Length > 0 ? "   " + _editor.KeymapStatus : string.Empty);
 
     private async Task OpenExternalAsync(string text)
     {

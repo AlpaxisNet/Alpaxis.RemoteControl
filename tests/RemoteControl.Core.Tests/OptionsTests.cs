@@ -27,6 +27,8 @@ public sealed class OptionsTests
         Assert.True(options.SyntaxHighlighting);
         Assert.True(options.ScriptDiagnostics);
         Assert.False(options.ScriptFolding);
+        Assert.False(options.ScriptKeybinds);
+        Assert.Equal("vscode", options.ScriptKeymap);
         Assert.Equal(2, options.ScriptTabWidth);
         Assert.Equal(10, options.ScriptFontSize);
         Assert.Equal("Monospace", options.ScriptFontFamily);

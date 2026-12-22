@@ -41,7 +41,7 @@ public enum ScriptEditorMode
 /// highlighting with the chosen syntax theme, bracket matching, current line, auto-indent, minimap, code folding), the live script analysis
 /// underlines, autocomplete, the hover and signature popovers, multi-caret editing, the formatter, a find and replace bar, go to line,
 /// and the keyboard shortcuts of the C++ (Ctrl+S, Ctrl+F, Ctrl+H, Ctrl+G, Ctrl+L, Ctrl+D, Ctrl+Alt+Up/Down, Alt+click, Escape,
-/// Ctrl+Space, Ctrl+mouse wheel, and Alt+0, Alt+Shift+0, Ctrl+Shift+[ and Ctrl+Shift+] for folding). Texts of 1 MiB or more are shown without highlighting (so the minimap is not coloured), bracket matching, completion, analysis (so the minimap has no error and warning marks) and code folding.
+/// Ctrl+Space, Ctrl+mouse wheel, and Alt+0, Alt+Shift+0, Ctrl+Shift+[ and Ctrl+Shift+] for folding), with the keys of another editor on top when the option scriptkeybinds is on. Texts of 1 MiB or more are shown without highlighting (so the minimap is not coloured), bracket matching, completion, analysis (so the minimap has no error and warning marks) and code folding.
 /// Used on the UI thread; the analysis runs in the background on a copy of the text.
 /// </summary>
 public sealed partial class ScriptEditorControl : UserControl
@@ -341,6 +341,7 @@ public sealed partial class ScriptEditorControl : UserControl
         try
         {
             _carets.Clear();
+            _vim?.Reset();
             HidePopups();
             _largeContent = EditorLimits.IsLargeContent(value);
             _diagnostics = Array.Empty<Diagnostic>();
@@ -412,6 +413,7 @@ public sealed partial class ScriptEditorControl : UserControl
         _folding.Reveal(start + length);
         _editor.Select(start, length);
         _editor.CaretOffset = start + length;
+        _vim?.OnShown();
         TextLocation location = _editor.Document.GetLocation(start);
         _editor.ScrollTo(location.Line, location.Column);
     }
@@ -726,6 +728,7 @@ public sealed partial class ScriptEditorControl : UserControl
         _editor.FontSize = ThemeFonts.PointsToPixels(_zoomPoints ?? Math.Max(6, options.ScriptFontSize));
         _minimap.IsVisible = options.Minimap;
         ApplyFolding(theme);
+        ApplyKeymap(options);
         BracketsEnabled = options.ShowBrackets && !_largeContent;
         if (!BracketsEnabled && _bracketRenderer.Clear()) _editor.TextArea.TextView.InvalidateLayer(AvaloniaEdit.Rendering.KnownLayer.Selection);
         if (!CompletionEnabled) HidePopups();
@@ -973,6 +976,11 @@ public sealed partial class ScriptEditorControl : UserControl
             e.Handled = true;
             return;
         }
+        if (OnKeymapKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
         if (IsTextFocused() && FoldingEnabled && OnFoldingKey(e, control, alt, shift)) return;
         if (e.Key == Key.F12 && !control && !alt && IsTextFocused() && (shift ? UseUsages : UseDefinition))
         {
@@ -1070,7 +1078,13 @@ public sealed partial class ScriptEditorControl : UserControl
 
     private void OnPreviewTextInput(TextInputEventArgs e)
     {
-        if (string.IsNullOrEmpty(e.Text) || IsReadOnly) return;
+        if (string.IsNullOrEmpty(e.Text)) return;
+        if (_vim is not null && _vim.OnText(e.Text))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (IsReadOnly) return;
         if (_carets.Count > 0)
         {
             _carets.Replace(e.Text, 0);
@@ -1215,7 +1229,7 @@ public sealed partial class ScriptEditorControl : UserControl
 
     // ---- popups ----------------------------------------------------------------------------------------------------------
 
-    private void HidePopups()
+    internal void HidePopups()
     {
         HideCompletion();
         HideHover();
