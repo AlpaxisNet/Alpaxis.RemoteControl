@@ -45,7 +45,27 @@ public sealed class MyRightsTests
             Assert.Equal(new[] { "\u0047raalEngine", "getmyrights" }, CommaText.Split(request.Text));
             await BarrierAsync(session, client, "after");
             Assert.Single(client.Received, packet => packet.Id == (int)ClientPacketId.SendText && IsRequest(packet));
+            Assert.Single(client.Received, packet => packet.Id == (int)ClientPacketId.SendText && packet.Text == "GameEngine,getmyrights,");
             Assert.DoesNotContain(client.Received, packet => packet.Id == (int)ClientPacketId.RequestText && packet.Text.Contains("myrights", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task Texts_under_the_name_GameEngine_are_handled_and_are_no_server_text()
+    {
+        await using var server = new FakeGameServer();
+        (RcSession session, FakeConnection client) = await ConnectAsync(server);
+        using (session)
+        {
+            var texts = new List<string>();
+            session.ServerTextReceived += (_, e) => { lock (texts) texts.Add(e.Text); };
+            Task<MyRightsEventArgs> received = NextRights(session);
+            await FakeGameServer.SendServerTextAsync(client, "GameEngine", "myrights", "", "NPC-Control=1", "rw world/*");
+            Assert.True((await received).Rights.NpcControl);
+            await FakeGameServer.SendServerTextAsync(client, "GameEngine", "pmservers", "Login");
+            await FakeGameServer.SendServerTextAsync(client, "GameEngine", "irc", "privmsg", "someone", "#help", "hello");
+            await BarrierAsync(session, client, "end");
+            lock (texts) Assert.DoesNotContain(texts, text => text.StartsWith("GameEngine", StringComparison.Ordinal));
         }
     }
 

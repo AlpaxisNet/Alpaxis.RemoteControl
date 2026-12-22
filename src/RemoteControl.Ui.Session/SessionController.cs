@@ -625,11 +625,11 @@ internal static class SessionText
     /// <returns>Whether to hide it.</returns>
     public static bool IsInternalProtocolText(string value)
     {
-        if (value.StartsWith("\u0047raalEngine", StringComparison.Ordinal) || value.StartsWith("raalEngine", StringComparison.Ordinal)) return true;
+        if (value.StartsWith("\u0047raalEngine", StringComparison.Ordinal) || value.StartsWith("raalEngine", StringComparison.Ordinal) || value.StartsWith("GameEngine", StringComparison.Ordinal)) return true;
         int separator = value.IndexOfAny(['\x01', '\n']);
         if (separator < 0) return false;
         string name = value[..separator];
-        return name is "\u0047raalEngine" or "raalEngine";
+        return name is "\u0047raalEngine" or "raalEngine" or "GameEngine";
     }
 
     /// <summary>The bytes of a text as the servers read it.</summary>
