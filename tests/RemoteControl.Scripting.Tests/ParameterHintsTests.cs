@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using RemoteControl.Scripting.Intelligence;
 using RemoteControl.Scripting.Semantics;
@@ -320,30 +319,31 @@ public sealed class ParameterHintsTests
     [Fact]
     public void Deep_and_long_texts_are_bounded()
     {
-        // 10 000 nested parentheses, a long text of calls, many quotes: bounded, and fast.
-        var stopwatch = Stopwatch.StartNew();
-        Assert.Empty(Hints("function f(a){}\n" + new string('(', 10_000) + new string(')', 10_000)));
-        Hints("function f(a){}\n" + string.Concat(Enumerable.Repeat("f(", 10_000)));
-        Hints(new string('"', 50_000));
-        var calls = new StringBuilder("function f(a, b){}\nfunction onCreated() {\n");
-        while (calls.Length < 600_000)
+        TimeLimit.Run(() =>
         {
-            calls.Append("  temp.x = echo(f(temp.y, \"text\")) + putnpc2(1, 2, \"s\");\n");
-        }
+            // 10 000 nested parentheses, a long text of calls, many quotes: bounded, and done in time.
+            Assert.Empty(Hints("function f(a){}\n" + new string('(', 10_000) + new string(')', 10_000)));
+            Hints("function f(a){}\n" + string.Concat(Enumerable.Repeat("f(", 10_000)));
+            Hints(new string('"', 50_000));
+            var calls = new StringBuilder("function f(a, b){}\nfunction onCreated() {\n");
+            while (calls.Length < 600_000)
+            {
+                calls.Append("  temp.x = echo(f(temp.y, \"text\")) + putnpc2(1, 2, \"s\");\n");
+            }
 
-        IReadOnlyList<ParameterHint> many = Hints(calls.Append('}').ToString());
-        Assert.Equal(ParameterHints.MaximumHints, many.Count);
+            IReadOnlyList<ParameterHint> many = Hints(calls.Append('}').ToString());
+            Assert.Equal(ParameterHints.MaximumHints, many.Count);
 
-        // Many calls that resolve to nothing: each is looked up once, and only so many are looked up.
-        var unknown = new StringBuilder("import Utils;\nfunction onCreated() {\n");
-        while (unknown.Length < 600_000)
-        {
-            unknown.Append("  temp.v = unknown(1).other(2) + temp.o.member(3);\n");
-        }
+            // Many calls that resolve to nothing: each is looked up once, and only so many are looked up.
+            var unknown = new StringBuilder("import Utils;\nfunction onCreated() {\n");
+            while (unknown.Length < 600_000)
+            {
+                unknown.Append("  temp.v = unknown(1).other(2) + temp.o.member(3);\n");
+            }
 
-        var classes = new FakeClassSource().Add("Utils", "public function formatPrice(amount) { }");
-        Assert.Empty(Hints(unknown.Append('}').ToString(), classes));
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), "took " + stopwatch.Elapsed);
+            var classes = new FakeClassSource().Add("Utils", "public function formatPrice(amount) { }");
+            Assert.Empty(Hints(unknown.Append('}').ToString(), classes));
+        });
     }
 
     [Fact]

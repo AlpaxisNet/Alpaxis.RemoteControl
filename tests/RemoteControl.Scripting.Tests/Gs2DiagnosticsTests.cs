@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using RemoteControl.Scripting;
 using RemoteControl.Scripting.Server;
 
@@ -510,10 +509,8 @@ public sealed class Gs2DiagnosticsTests
     [MemberData(nameof(HostileInputs))]
     public void HostileInputIsSafe(string input)
     {
-        var watch = Stopwatch.StartNew();
-        IReadOnlyList<Diagnostic> diagnostics = Gs2Diagnostics.Analyze(input);
-        watch.Stop();
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), "took " + watch.Elapsed);
+        IReadOnlyList<Diagnostic> diagnostics = [];
+        TimeLimit.Run(() => diagnostics = Gs2Diagnostics.Analyze(input));
         foreach (Diagnostic diagnostic in diagnostics)
         {
             Assert.InRange(diagnostic.Start, 0, input.Length - 1);

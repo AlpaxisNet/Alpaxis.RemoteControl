@@ -37,6 +37,9 @@ jobs:
           dotnet-version: 11.0.x
       - name: Build
         run: dotnet build RemoteControl.sln -c Release
+      - name: Test
+        # Before anything is published: the release waits for this job.
+        run: dotnet test RemoteControl.sln -c Release --no-build
       - name: Package
         shell: pwsh
         run: ./scripts/publish.ps1 win-x64
