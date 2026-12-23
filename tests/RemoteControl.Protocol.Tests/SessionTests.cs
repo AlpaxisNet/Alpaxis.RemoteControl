@@ -247,6 +247,18 @@ public sealed class SessionChatAndPlayerTests
             IrcMessageEventArgs line = await irc;
             Assert.Equal(("#rc", "<Bob> hi all"), (line.Channel, line.Line));
 
+            // A bot's answer to the account is no chat line: the next line that comes is the one after it.
+            irc = Next<IrcMessageEventArgs>(h => session.IrcMessageReceived += h, h => session.IrcMessageReceived -= h);
+            await FakeGameServer.SendServerTextAsync(client, "GameEngine", "irc", "notice", "EventsBot_Alpha", "tester", "!serverinfo,\"Alpha\"");
+            await FakeGameServer.SendServerTextAsync(client, "GameEngine", "irc", "notice", "Bob", "tester", "hello");
+            line = await irc;
+            Assert.Equal(("tester", "* Bob: hello"), (line.Channel, line.Line));
+
+            irc = Next<IrcMessageEventArgs>(h => session.IrcMessageReceived += h, h => session.IrcMessageReceived -= h);
+            await FakeGameServer.SendServerTextAsync(client, "GameEngine", "irc", "notice", "Bob", "#rc", "!hello");
+            line = await irc;
+            Assert.Equal(("#rc", "* Bob: !hello"), (line.Channel, line.Line));
+
             Task<TextEventArgs> other = Next<TextEventArgs>(h => session.ServerTextReceived += h, h => session.ServerTextReceived -= h);
             // Malformed lister texts (RClib read parts[2] of a two-part text) end up as plain server text.
             await FakeGameServer.SendServerTextAsync(client, "\u0047raalEngine", "lister");

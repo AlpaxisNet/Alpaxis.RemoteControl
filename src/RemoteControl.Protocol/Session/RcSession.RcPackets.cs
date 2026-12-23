@@ -625,6 +625,8 @@ public sealed partial class RcSession
         else if (command is "privmsg" or "notice" && parts.Count >= 6)
         {
             string source = parts[3], channel = parts[4], message = parts[5];
+            // A bot's answer to the account ("!serverinfo,...") is data for the game's server list, not a line to read.
+            if (command == "notice" && !channel.StartsWith('#') && message.StartsWith('!')) return;
             string line = command == "notice" ? $"* {source}: {message}" : source.Length == 0 ? message : $"<{source}> {message}";
             Raise(IrcMessageReceived, new IrcMessageEventArgs(channel, line));
         }
