@@ -24,7 +24,7 @@ public sealed class HighlightingTests
         return XDocument.Load(stream);
     }
 
-    public static TheoryData<HighlightingLanguage> Languages() => new() { HighlightingLanguage.\u0047raal, HighlightingLanguage.Ini };
+    public static TheoryData<HighlightingLanguage> Languages() => new() { HighlightingLanguage.GScript, HighlightingLanguage.Ini };
 
     [Theory]
     [MemberData(nameof(Languages))]
@@ -102,7 +102,7 @@ public sealed class HighlightingTests
     }
 
     [Theory]
-    [InlineData("gs2.lang", HighlightingLanguage.\u0047raal)]
+    [InlineData("gs2.lang", HighlightingLanguage.GScript)]
     [InlineData("ini.lang", HighlightingLanguage.Ini)]
     public void KeywordListsMatchTheLanguageFile(string file, HighlightingLanguage language)
     {
@@ -145,7 +145,7 @@ public sealed class HighlightingTests
     [Fact]
     public void FunctionRuleIsALookahead()
     {
-        XElement main = Load(HighlightingLanguage.\u0047raal).Root!.Elements(Xshd + "RuleSet").Single(set => set.Attribute("name") == null);
+        XElement main = Load(HighlightingLanguage.GScript).Root!.Elements(Xshd + "RuleSet").Single(set => set.Attribute("name") == null);
         var function = new Regex(main.Elements(Xshd + "Rule").Single(rule => (string)rule.Attribute("color")! == "Function").Value);
         Assert.Equal("echo", function.Match("x = echo(1);").Value);
         Assert.DoesNotMatch(function, "echo (1)");
@@ -157,24 +157,24 @@ public sealed class HighlightingTests
     [Fact]
     public void LanguageTable()
     {
-        Assert.Equal(HighlightingLanguage.\u0047raal, HighlightingResources.LanguageForFile("levels/start.NW"));
-        Assert.Equal(HighlightingLanguage.\u0047raal, HighlightingResources.LanguageForFile("a.\u0067raal"));
+        Assert.Equal(HighlightingLanguage.GScript, HighlightingResources.LanguageForFile("levels/start.NW"));
+        Assert.Equal(HighlightingLanguage.GScript, HighlightingResources.LanguageForFile("a.\u0067raal"));
         Assert.Equal(HighlightingLanguage.Ini, HighlightingResources.LanguageForFile("config/serveroptions.ini"));
         Assert.Equal(HighlightingLanguage.Ini, HighlightingResources.LanguageForFile("x.conf"));
         Assert.Equal(HighlightingLanguage.None, HighlightingResources.LanguageForFile("readme.txt"));
         Assert.Equal(HighlightingLanguage.None, HighlightingResources.LanguageForFile(null));
-        Assert.Equal(HighlightingLanguage.\u0047raal, HighlightingResources.LanguageForEditor(EditorContentKind.WeaponScript));
-        Assert.Equal(HighlightingLanguage.\u0047raal, HighlightingResources.LanguageForEditor(EditorContentKind.ClassScript));
-        Assert.Equal(HighlightingLanguage.\u0047raal, HighlightingResources.LanguageForEditor(EditorContentKind.NpcScript));
+        Assert.Equal(HighlightingLanguage.GScript, HighlightingResources.LanguageForEditor(EditorContentKind.WeaponScript));
+        Assert.Equal(HighlightingLanguage.GScript, HighlightingResources.LanguageForEditor(EditorContentKind.ClassScript));
+        Assert.Equal(HighlightingLanguage.GScript, HighlightingResources.LanguageForEditor(EditorContentKind.NpcScript));
         Assert.Equal(HighlightingLanguage.Ini, HighlightingResources.LanguageForEditor(EditorContentKind.NpcFlags));
         Assert.Equal(HighlightingLanguage.Ini, HighlightingResources.LanguageForEditor(EditorContentKind.ServerOptions));
         Assert.Equal(HighlightingLanguage.Ini, HighlightingResources.LanguageForEditor(EditorContentKind.ServerFlags));
         Assert.Equal(HighlightingLanguage.Ini, HighlightingResources.LanguageForEditor(EditorContentKind.FolderConfig));
         Assert.Equal(HighlightingLanguage.None, HighlightingResources.LanguageForEditor(EditorContentKind.LevelList));
         Assert.Null(HighlightingResources.Open(HighlightingLanguage.None));
-        using Stream \u0067raal = HighlightingResources.Open\u0047raal();
+        using Stream gs2 = HighlightingResources.OpenGScript();
         using Stream ini = HighlightingResources.OpenIni();
-        Assert.True(\u0067raal.Length > 0 && ini.Length > 0);
+        Assert.True(gs2.Length > 0 && ini.Length > 0);
     }
 
     public static TheoryData<string> SchemeFiles()
@@ -186,7 +186,7 @@ public sealed class HighlightingTests
 
     [Theory]
     [MemberData(nameof(SchemeFiles))]
-    public void ShippedSchemesLoadWithEvery\u0047raalColour(string file)
+    public void ShippedSchemesLoadWithEveryGScriptColour(string file)
     {
         SyntaxThemeLoadResult result = SyntaxThemeLoader.Load(Path.Combine(LanguageSpecs, file));
         Assert.True(result.Success, result.Error);
@@ -197,7 +197,7 @@ public sealed class HighlightingTests
         Assert.NotNull(theme.LineNumbersForeground);
         Assert.NotNull(theme.LineNumbersBackground);
         Assert.NotEqual(theme.Foreground, theme.Background);
-        foreach (HighlightingColorName color in HighlightingResources.\u0047raalColors)
+        foreach (HighlightingColorName color in HighlightingResources.GScriptColors)
         {
             Assert.True(theme.Colors.TryGetValue(color.Name, out SyntaxStyle? style), color.Name);
             Assert.True(style!.FromScheme, file + " has no style for " + color.Name);
@@ -208,19 +208,19 @@ public sealed class HighlightingTests
     [Fact]
     public void ColourReferencesAndUseStyleResolve()
     {
-        SyntaxTheme \u0067raal = SyntaxThemeLoader.Load(Path.Combine(LanguageSpecs, "gs2colors.xml")).Theme!;
-        Assert.Equal("#F57900", \u0067raal.Colors["Others5"].Foreground.ToHex());
-        Assert.Equal("#3F8C61", \u0067raal.Colors["ObjectProperties"].Foreground.ToHex());
-        Assert.True(\u0067raal.Colors["Others"].Bold);
-        Assert.Equal("#75715E", \u0067raal.Colors["Comment"].Foreground.ToHex());
-        Assert.Equal("#33322B", \u0067raal.Background.ToHex());
-        Assert.Equal("#F8F8F2", \u0067raal.Foreground.ToHex());
-        Assert.Equal("#333333", \u0067raal.CurrentLineBackground!.Value.ToHex());
-        Assert.Equal("#F8F8F0", \u0067raal.Caret!.Value.ToHex());
-        Assert.Equal(\u0067raal.SchemeStyles["def:type"], \u0067raal.SchemeStyles["diff:diff-file"]);
-        Assert.Equal("#555753", \u0067raal.SchemeStyles["right-margin"].Foreground!.Value.ToHex());
-        Assert.Equal("#AE81FF", \u0067raal.Colors["Comment2"].Foreground.ToHex());
-        Assert.True(\u0067raal.Colors["Comment2"].Bold);
+        SyntaxTheme gs2 = SyntaxThemeLoader.Load(Path.Combine(LanguageSpecs, "gscriptcolors.xml")).Theme!;
+        Assert.Equal("#F57900", gs2.Colors["Others5"].Foreground.ToHex());
+        Assert.Equal("#3F8C61", gs2.Colors["ObjectProperties"].Foreground.ToHex());
+        Assert.True(gs2.Colors["Others"].Bold);
+        Assert.Equal("#75715E", gs2.Colors["Comment"].Foreground.ToHex());
+        Assert.Equal("#33322B", gs2.Background.ToHex());
+        Assert.Equal("#F8F8F2", gs2.Foreground.ToHex());
+        Assert.Equal("#333333", gs2.CurrentLineBackground!.Value.ToHex());
+        Assert.Equal("#F8F8F0", gs2.Caret!.Value.ToHex());
+        Assert.Equal(gs2.SchemeStyles["def:type"], gs2.SchemeStyles["diff:diff-file"]);
+        Assert.Equal("#555753", gs2.SchemeStyles["right-margin"].Foreground!.Value.ToHex());
+        Assert.Equal("#AE81FF", gs2.Colors["Comment2"].Foreground.ToHex());
+        Assert.True(gs2.Colors["Comment2"].Bold);
 
         SyntaxTheme ayu = SyntaxThemeLoader.Load(Path.Combine(LanguageSpecs, "ayu-mirage.xml")).Theme!;
         Assert.True(ayu.Colors["Comment"].Italic);
@@ -242,10 +242,10 @@ public sealed class HighlightingTests
         }
         Assert.Equal("classic", SyntaxThemeLoader.SchemeIdForTheme("light"));
         Assert.Null(SyntaxThemeLoader.SchemeFileName("classic"));
-        Assert.Equal("gs2colors", SyntaxThemeLoader.SchemeIdForTheme("dark"));
-        Assert.Equal("gs2colors", SyntaxThemeLoader.SchemeIdForTheme("language-spec"));
-        Assert.Equal("gs2colors", SyntaxThemeLoader.SchemeIdForTheme(null));
-        Assert.Equal("gs2colors", SyntaxThemeLoader.LoadForTheme("whatever", LanguageSpecs).Theme!.Id);
+        Assert.Equal("gscriptcolors", SyntaxThemeLoader.SchemeIdForTheme("dark"));
+        Assert.Equal("gscriptcolors", SyntaxThemeLoader.SchemeIdForTheme("language-spec"));
+        Assert.Equal("gscriptcolors", SyntaxThemeLoader.SchemeIdForTheme(null));
+        Assert.Equal("gscriptcolors", SyntaxThemeLoader.LoadForTheme("whatever", LanguageSpecs).Theme!.Id);
         SyntaxTheme classic = SyntaxThemeLoader.LoadForTheme("light", "/nonexistent").Theme!;
         Assert.Same(SyntaxThemeLoader.Classic, classic);
         Assert.Equal("#FFFFFF", classic.Background.ToHex());

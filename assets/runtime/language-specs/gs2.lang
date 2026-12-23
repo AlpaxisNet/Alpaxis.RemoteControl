@@ -71,6 +71,7 @@
 
 	<keyword-list _name = "Modifiers" style = "Keyword" case-sensitive="TRUE">
 		<keyword>public</keyword>
+		<keyword>private</keyword>
 		<keyword>const</keyword>
 		<keyword>enum</keyword>
 	</keyword-list>

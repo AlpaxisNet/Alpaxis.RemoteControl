@@ -5,7 +5,7 @@
   Colour names map to the style names of the language file and the style schemes:
     Comment3 = "Comment 3", Comment2 = "Comment 2", DataType = "Data Type", Decimal = "Decimal",
     Preprocessor = "Preprocessor", String = "String", FloatingPoint = "Floating Point".
-  The colours below are the defaults of the gs2colors scheme; a theme replaces them by name (SyntaxTheme).
+  The colours below are the defaults of the gscriptcolors scheme; a theme replaces them by name (SyntaxTheme).
   Note: AvaloniaEdit matches rules on the stretch of a line that no span covers, so '^' in a rule also matches right after
   a string or comment span that ends inside the line.
 -->
