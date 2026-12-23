@@ -7,7 +7,7 @@ public enum HighlightingLanguage
     None,
 
     /// <summary>GS2 scripts (<c>Gs2.xshd</c>).</summary>
-    \u0047raal,
+    GScript,
 
     /// <summary>Key/value text such as flags and server options (<c>Ini.xshd</c>).</summary>
     Ini,
@@ -56,11 +56,11 @@ public sealed record HighlightingColorName(string Name, string LanguageStyle, IR
 /// <summary>The embedded xshd files and which editor uses which.</summary>
 public static class HighlightingResources
 {
-    private const string \u0047raalResource = "RemoteControl.Scripting.Highlighting.Gs2.xshd";
+    private const string GScriptResource = "RemoteControl.Scripting.Highlighting.Gs2.xshd";
     private const string IniResource = "RemoteControl.Scripting.Highlighting.Ini.xshd";
 
     /// <summary>The colours of <c>Gs2.xshd</c>.</summary>
-    public static IReadOnlyList<HighlightingColorName> \u0047raalColors { get; } = new[]
+    public static IReadOnlyList<HighlightingColorName> GScriptColors { get; } = new[]
     {
         new HighlightingColorName("Comment", "Comment", new[] { "def:comment", "Comment" }),
         new HighlightingColorName("String", "String", new[] { "def:string", "String" }),
@@ -87,11 +87,11 @@ public static class HighlightingResources
     };
 
     /// <summary>Every colour of both files, without repeating a name.</summary>
-    public static IReadOnlyList<HighlightingColorName> AllColors { get; } = \u0047raalColors.Concat(IniColors).GroupBy(color => color.Name).Select(group => group.First()).ToArray();
+    public static IReadOnlyList<HighlightingColorName> AllColors { get; } = GScriptColors.Concat(IniColors).GroupBy(color => color.Name).Select(group => group.First()).ToArray();
 
     /// <summary>Opens <c>Gs2.xshd</c>; the caller disposes the stream.</summary>
     /// <returns>The stream.</returns>
-    public static Stream Open\u0047raal() => OpenResource(\u0047raalResource);
+    public static Stream OpenGScript() => OpenResource(GScriptResource);
 
     /// <summary>Opens <c>Ini.xshd</c>; the caller disposes the stream.</summary>
     /// <returns>The stream.</returns>
@@ -102,7 +102,7 @@ public static class HighlightingResources
     /// <returns>The stream, or null for <see cref="HighlightingLanguage.None"/>.</returns>
     public static Stream? Open(HighlightingLanguage language) => language switch
     {
-        HighlightingLanguage.\u0047raal => Open\u0047raal(),
+        HighlightingLanguage.GScript => OpenGScript(),
         HighlightingLanguage.Ini => OpenIni(),
         _ => null,
     };
@@ -112,7 +112,7 @@ public static class HighlightingResources
     /// <returns>The colours (empty for none).</returns>
     public static IReadOnlyList<HighlightingColorName> ColorsOf(HighlightingLanguage language) => language switch
     {
-        HighlightingLanguage.\u0047raal => \u0047raalColors,
+        HighlightingLanguage.GScript => GScriptColors,
         HighlightingLanguage.Ini => IniColors,
         _ => Array.Empty<HighlightingColorName>(),
     };
@@ -125,7 +125,7 @@ public static class HighlightingResources
         string extension = Path.GetExtension(path ?? string.Empty).ToLowerInvariant();
         return extension switch
         {
-            ".\u0067raal" or ".nw" => HighlightingLanguage.\u0047raal,
+            ".\u0067raal" or ".nw" => HighlightingLanguage.GScript,
             ".ini" or ".conf" => HighlightingLanguage.Ini,
             _ => HighlightingLanguage.None,
         };
@@ -136,7 +136,7 @@ public static class HighlightingResources
     /// <returns>The language.</returns>
     public static HighlightingLanguage LanguageForEditor(EditorContentKind kind) => kind switch
     {
-        EditorContentKind.WeaponScript or EditorContentKind.ClassScript or EditorContentKind.NpcScript => HighlightingLanguage.\u0047raal,
+        EditorContentKind.WeaponScript or EditorContentKind.ClassScript or EditorContentKind.NpcScript => HighlightingLanguage.GScript,
         EditorContentKind.NpcFlags or EditorContentKind.ServerOptions or EditorContentKind.ServerFlags or EditorContentKind.FolderConfig => HighlightingLanguage.Ini,
         _ => HighlightingLanguage.None,
     };

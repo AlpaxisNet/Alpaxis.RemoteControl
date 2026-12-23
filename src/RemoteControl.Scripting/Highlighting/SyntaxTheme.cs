@@ -174,7 +174,7 @@ public sealed record SyntaxThemeLoadResult(SyntaxTheme? Theme, string? Error, IR
 public static class SyntaxThemeLoader
 {
     /// <summary>The scheme used when no other applies.</summary>
-    public const string DefaultSchemeId = "gs2colors";
+    public const string DefaultSchemeId = "gscriptcolors";
 
     /// <summary>The built-in light scheme used for the "light" theme.</summary>
     public const string ClassicSchemeId = "classic";
@@ -189,7 +189,7 @@ public static class SyntaxThemeLoader
     /// </summary>
     public static SyntaxTheme Classic => ClassicTheme.Value;
 
-    /// <summary>The scheme id for a syntax theme name: the named dark schemes map to themselves, "light" to classic, anything else to gs2colors.</summary>
+    /// <summary>The scheme id for a syntax theme name: the named dark schemes map to themselves, "light" to classic, anything else to gscriptcolors.</summary>
     /// <param name="themeName">The theme option value.</param>
     /// <returns>The scheme id.</returns>
     public static string SchemeIdForTheme(string? themeName)

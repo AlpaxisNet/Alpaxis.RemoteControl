@@ -229,7 +229,7 @@ internal sealed class TextTarget(ScriptRequest request) : EditorTarget
     public override string Name => request.Name;
     public override ScriptEditorMode Mode => Scripting.HighlightingResources.LanguageForFile(request.Name) switch
     {
-        Scripting.HighlightingLanguage.\u0047raal => ScriptEditorMode.Script,
+        Scripting.HighlightingLanguage.GScript => ScriptEditorMode.Script,
         Scripting.HighlightingLanguage.Ini => ScriptEditorMode.Configuration,
         _ => request.Name.EndsWith(".gs2", StringComparison.OrdinalIgnoreCase) ? ScriptEditorMode.Script : ScriptEditorMode.Plain,
     };

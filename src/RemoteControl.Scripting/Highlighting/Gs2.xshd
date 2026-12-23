@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  GS2 ("&#71;raalScript") highlighting, translated from assets/runtime/language-specs/gs2.lang (GtkSourceView v1).
+  GS2 highlighting, translated from assets/runtime/language-specs/gs2.lang (GtkSourceView v1).
   Colour names map to the style names of the language file and the style schemes:
     Comment = "Comment", String = "String", Decimal = "Decimal", Keyword = "Keyword", Others = "Others",
     Others4 = "Others 4", Others5 = "Others 5", Operators = "Operators", ObjectProperties = "Object Properties",
     Function = "Function".
-  The colours below are the defaults of the gs2colors scheme; a theme replaces them by name (SyntaxTheme).
+  The colours below are the defaults of the gscriptcolors scheme; a theme replaces them by name (SyntaxTheme).
   Rule order follows the language file, because the first rule matching at a position wins in both engines.
   The case-insensitive keyword lists are rules with (?i) because xshd case sensitivity is per rule set.
   Difference from gs2.lang: a backslash escapes the next character inside strings, as in the GS2 language.
@@ -87,6 +87,7 @@
     <!-- Modifiers -->
     <Keywords color="Keyword">
       <Word>public</Word>
+      <Word>private</Word>
       <Word>const</Word>
       <Word>enum</Word>
     </Keywords>

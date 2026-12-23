@@ -709,7 +709,7 @@ public sealed partial class ScriptEditorControl : UserControl
         string specs = _services?.Paths.AssetDirectory("language-specs", SyntaxThemeLoader.SchemeFileName(SyntaxThemeLoader.SchemeIdForTheme(EditorTheme.ThemeNameFor(options)))) ?? string.Empty;
         SyntaxTheme theme = _services is null ? SyntaxThemeLoader.Classic : EditorTheme.For(options, specs);
         _theme = theme;
-        HighlightingLanguage language = _mode switch { ScriptEditorMode.Script => HighlightingLanguage.\u0047raal, ScriptEditorMode.Configuration => HighlightingLanguage.Ini, _ => HighlightingLanguage.None };
+        HighlightingLanguage language = _mode switch { ScriptEditorMode.Script => HighlightingLanguage.GScript, ScriptEditorMode.Configuration => HighlightingLanguage.Ini, _ => HighlightingLanguage.None };
         _editor.SyntaxHighlighting = options.SyntaxHighlighting && !_largeContent ? EditorTheme.Definition(language, theme) : null;
         _editor.Background = EditorTheme.Brush(theme.Background, Colors.White);
         _editor.Foreground = EditorTheme.Brush(theme.Foreground, Colors.Black);

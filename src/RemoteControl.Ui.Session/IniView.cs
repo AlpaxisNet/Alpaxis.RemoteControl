@@ -28,7 +28,7 @@ internal static class IniView
             ShowLineNumbers = false,
             WordWrap = false,
             Padding = new Thickness(12, 10),
-            // The INI colours are those of the dark gs2colors scheme; a light theme shows the text plain.
+            // The INI colours are those of the dark gscriptcolors scheme; a light theme shows the text plain.
             SyntaxHighlighting = ThemeManager.Current?.IsDark == false ? null : s_definition.Value,
             Text = text,
         };

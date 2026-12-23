@@ -73,10 +73,10 @@ public sealed class HoverRendererTests
     // ---- helpers ------------------------------------------------------------------------------------------------------------
 
     private static HoverStyle Style(SyntaxTheme theme, bool highlighting = true) =>
-        HoverStyle.From(theme, highlighting ? EditorTheme.Definition(HighlightingLanguage.\u0047raal, theme) : null, new FontFamily("Consolas, monospace"), 13);
+        HoverStyle.From(theme, highlighting ? EditorTheme.Definition(HighlightingLanguage.GScript, theme) : null, new FontFamily("Consolas, monospace"), 13);
 
     private static SyntaxTheme Dark() =>
-        SyntaxThemeLoader.Load(Path.Combine(TestEnvironment.RepositoryRoot, "assets", "runtime", "language-specs", "gs2colors.xml")).Theme!;
+        SyntaxThemeLoader.Load(Path.Combine(TestEnvironment.RepositoryRoot, "assets", "runtime", "language-specs", "gscriptcolors.xml")).Theme!;
 
     private static Color ColorOf(SyntaxTheme theme, string name) => EditorTheme.ToColor(theme.Colors[name].Foreground);
 
