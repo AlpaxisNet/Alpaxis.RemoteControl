@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using RemoteControl.Core;
 using RemoteControl.Protocol.Session;
 using RemoteControl.Ui.Common;
@@ -68,6 +69,7 @@ internal sealed partial class PlayersSession : IPrivateMessages
     private IReadOnlyList<BanType> _banTypes = Array.Empty<BanType>();
     private bool _alert;
     private bool _ended;
+    private bool _changeQueued;
 
     private PlayersSession(SessionContext context)
     {
@@ -103,7 +105,7 @@ internal sealed partial class PlayersSession : IPrivateMessages
     /// <summary>The ban types of the server's <c>bantypes</c> list.</summary>
     public IReadOnlyList<BanType> BanTypes => _banTypes;
 
-    /// <summary>The players of the PM servers whose list arrived, by server.</summary>
+    /// <summary>The players of other servers, by server: those of a list that arrived as a text and those the server added to the player list.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<RemotePlayer>> ServerPlayers => _serverPlayers;
 
     /// <inheritdoc />
@@ -251,21 +253,22 @@ internal sealed partial class PlayersSession : IPrivateMessages
     {
         string resolvedAccount = account ?? string.Empty;
         string resolvedNick = nick ?? string.Empty;
+        if (RemoteById(playerId) is { } listed && (resolvedAccount.Length == 0 || resolvedAccount == listed.Account)) return (listed.Account, listed.Nick);
         if (resolvedAccount.Length > 0 && resolvedNick.Length > 0) return (resolvedAccount, resolvedNick);
         RcPlayer? player = Context.Session.Players.FirstOrDefault(item => item.Id == playerId);
         if (player is not null) return Fill(player.Account, player.Nickname);
         if (_pending.TryGetValue(playerId, out PendingPm? pending)) return Fill(pending.Account, pending.Nick);
         if (_identities.TryGetValue(playerId, out var known)) return Fill(known.Account, known.Nick);
-        foreach (IReadOnlyList<RemotePlayer> players in _serverPlayers.Values)
-        {
-            RemotePlayer? remote = players.FirstOrDefault(item => item.Id == playerId);
-            if (remote is not null) return Fill(remote.Account, remote.Nick);
-        }
         return (resolvedAccount, resolvedNick);
 
         (string, string) Fill(string foundAccount, string foundNick) =>
             (resolvedAccount.Length > 0 ? resolvedAccount : foundAccount, resolvedNick.Length > 0 ? resolvedNick : foundNick);
     }
+
+    /// <summary>The player of another server with an id, or null.</summary>
+    /// <param name="playerId">The player.</param>
+    /// <returns>The player.</returns>
+    public RemotePlayer? RemoteById(int playerId) => playerId <= 0 ? null : _serverPlayers.Values.SelectMany(players => players).FirstOrDefault(item => item.Id == playerId);
 
     /// <summary>The other server a player was listed on (<c>privateMessageSourceServer</c>), or empty for this server or none.</summary>
     private string SourceServerOf(int playerId, string account, string nick)
@@ -320,7 +323,13 @@ internal sealed partial class PlayersSession : IPrivateMessages
         session.BanDataReceived += ban;
         session.BanListReceived += banList;
         session.ServerDataReceived += data;
+        EventHandler<PlayerEventArgs> joined = UiSafe.Handler<PlayerEventArgs>((_, e) => OnPlayerListed(e.Player), "PlayersSession.PlayerListed");
+        EventHandler<PlayerEventArgs> left = UiSafe.Handler<PlayerEventArgs>((_, e) => ForgetRemote(e.Player.Id), "PlayersSession.PlayerLeft");
         session.PmServerPlayersReceived += remote;
+        session.PlayerJoined += joined;
+        session.PlayerUpdated += joined;
+        session.PlayerLeft += left;
+        foreach (RcPlayer player in session.Players) OnPlayerListed(player);
         return new Unsubscriber(() =>
         {
             session.PrivateMessageReceived -= pm;
@@ -334,6 +343,9 @@ internal sealed partial class PlayersSession : IPrivateMessages
             session.BanListReceived -= banList;
             session.ServerDataReceived -= data;
             session.PmServerPlayersReceived -= remote;
+            session.PlayerJoined -= joined;
+            session.PlayerUpdated -= joined;
+            session.PlayerLeft -= left;
         });
     }
 
@@ -483,6 +495,38 @@ internal sealed partial class PlayersSession : IPrivateMessages
         }
         _serverPlayers[e.Server] = players;
         ServerPlayersChanged?.Invoke(this, e.Server);
+    }
+
+    /// <summary>Files a player the server added to the player list under the other server it is on.</summary>
+    private void OnPlayerListed(RcPlayer player)
+    {
+        ForgetRemote(player.Id);
+        if (_ended || player.IsChannel || player.ExternalServer is not { Length: > 0 } server) return;
+        var remote = new RemotePlayer(player.Id, player.Account, player.NicknameOnServer.Length > 0 ? player.NicknameOnServer : player.Account, player.Level);
+        _serverPlayers[server] = _serverPlayers.TryGetValue(server, out IReadOnlyList<RemotePlayer>? players) ? [.. players, remote] : [remote];
+        QueueServerPlayersChanged(server);
+    }
+
+    private void ForgetRemote(int playerId)
+    {
+        if (RemoteById(playerId) is not { } remote) return;
+        string server = _serverPlayers.First(entry => entry.Value.Contains(remote)).Key;
+        RemotePlayer[] rest = _serverPlayers[server].Where(item => item.Id != playerId).ToArray();
+        if (rest.Length == 0) _serverPlayers.Remove(server);
+        else _serverPlayers[server] = rest;
+        QueueServerPlayersChanged(server);
+    }
+
+    /// <summary>Raises <see cref="ServerPlayersChanged"/> once for the players that arrive one by one in a row.</summary>
+    private void QueueServerPlayersChanged(string server)
+    {
+        if (_changeQueued) return;
+        _changeQueued = true;
+        Dispatcher.UIThread.Post(UiSafe.Wrap(() =>
+        {
+            _changeQueued = false;
+            if (!_ended) ServerPlayersChanged?.Invoke(this, server);
+        }, "PlayersSession.ServerPlayersChanged"));
     }
 
     private void OnSessionReplaced(object? sender, EventArgs e)

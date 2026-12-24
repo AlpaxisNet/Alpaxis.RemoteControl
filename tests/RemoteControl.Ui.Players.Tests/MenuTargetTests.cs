@@ -26,6 +26,47 @@ public sealed class MenuTargetTests
     }
 
     [AvaloniaFact]
+    public void Players_a_server_adds_to_the_list_are_shown_under_their_server_only()
+    {
+        using var fixture = new Fixture();
+        PlayerListWindow window = fixture.OpenList();
+        fixture.Fake.RaisePlayerJoined(Fixture.Player(7, "local", "Lou"));
+        fixture.Fake.RaisePmServersUpdated(["Atlantis", "Classic"]);
+        window.ActivateServer("Classic");
+        RcPlayer ann = Fixture.Player(16002, "ann", "Ann (Knights) (on Classic)", string.Empty, category: PlayerListCategory.External), ben = Fixture.Player(16003, "ben", " (on Classic)", string.Empty, category: PlayerListCategory.External);
+        fixture.Fake.RaisePlayerJoined(ann);
+        fixture.Fake.RaisePlayerJoined(ben);
+        TestUi.Settle();
+        Assert.Equal(["Atlantis", "Classic", "Ann (Knights)", "ben"], window.Servers.Select(row => row.Text1));
+        Assert.Equal(["Admins", "Players", "Lou"], window.Items.Select(row => row.Nick));
+        Assert.Equal([7], window.MassPmTargets().Ids);
+        Shots.Save(window, "player-list-this-server-without-others");
+        TestUi.Find<TabControl>(window, "Tabs").SelectedItem = TestUi.Find<TabItem>(window, "ServersTab");
+        Shots.Save(window, "player-list-server-opened");
+
+        fixture.Fake.RaisePrivateMessage(16002, "ann", "Ann (Knights) (on Classic)", "hi", PrivateMessageKind.Normal);
+        TestUi.Settle();
+        Assert.Null(window.RowOf(16002));
+        Assert.NotSame(window.Servers[3].Icon, window.Servers[2].Icon);
+        fixture.Players.OpenPrivateMessage(16002);
+        Assert.Equal("PM: Ann (Knights) (ann) (on Classic)", fixture.Latest<PrivateMessageWindow>().Title);
+
+        window.ActivateServer("Classic");
+        Assert.Equal("Classic", fixture.Fake.LastCall("UnmapPmServerAsync")!.Argument<string>(0));
+        fixture.Fake.RaisePlayerLeft(ann);
+        fixture.Fake.RaisePlayerLeft(ben);
+        TestUi.Settle();
+        Assert.Equal(["Atlantis", "Classic"], window.Servers.Select(row => row.Text1));
+        Assert.Equal(["Admins", "Players", "Lou"], window.Items.Select(row => row.Nick));
+        Assert.Empty(fixture.Players.ServerPlayers);
+
+        window.ActivateServer("Classic");
+        Assert.Equal(2, fixture.Fake.CallsTo("RequestPmServerPlayersAsync").Count);
+        window.OnShownByUser();
+        TestUi.WaitUntil(() => fixture.Fake.CallsTo("RequestPmServerPlayersAsync").Count == 3, what: "the open server asked again");
+    }
+
+    [AvaloniaFact]
     public async Task A_player_who_left_gets_no_action_that_goes_by_the_old_id()
     {
         using var fixture = new Fixture();
