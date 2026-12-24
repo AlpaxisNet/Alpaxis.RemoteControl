@@ -38,7 +38,7 @@ internal sealed partial class PlayerListWindow : RcWindow
     private readonly List<PlayerRow> _playerRows = new();
     private readonly Dictionary<int, PlayerRow> _online = new();
     private readonly Dictionary<int, PlayerRow> _offline = new();
-    private readonly Dictionary<string, ServerState> _servers = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _openServers = new(StringComparer.Ordinal);
     private readonly ColumnHeaderBar _playerHeader;
     private readonly ColumnHeaderBar _guildHeader;
     private readonly ColumnHeaderBar _channelHeader;
@@ -232,7 +232,7 @@ internal sealed partial class PlayerListWindow : RcWindow
         _playerRows.Clear();
         foreach (RcPlayer player in session.Players)
         {
-            if (player.IsChannel) continue;
+            if (player.IsChannel || player.ExternalServer.Length > 0) continue;
             var row = new PlayerRow(player.Id, ++_order, offline: false);
             Fill(row, player);
             _online[player.Id] = row;
@@ -263,6 +263,7 @@ internal sealed partial class PlayerListWindow : RcWindow
         {
             await session.RequestPmServerListAsync().ConfigureAwait(true);
             await session.RequestPmGuildListAsync().ConfigureAwait(true);
+            foreach (string server in _openServers.ToArray()) await session.RequestPmServerPlayersAsync(server).ConfigureAwait(true);
         }, "PlayerList.RequestLists");
     }
 
@@ -286,7 +287,7 @@ internal sealed partial class PlayerListWindow : RcWindow
 
     private void Upsert(RcPlayer player)
     {
-        if (player.IsChannel)
+        if (player.IsChannel || player.ExternalServer.Length > 0)
         {
             RemovePlayer(player.Id);
             return;
@@ -318,7 +319,7 @@ internal sealed partial class PlayerListWindow : RcWindow
         if (_owner is null) return;
         foreach ((int id, PendingPm pending) in _owner.Pending)
         {
-            if (_online.ContainsKey(id) || _offline.ContainsKey(id) || pending.Account.Length == 0 && pending.Nick.Length == 0) continue;
+            if (_online.ContainsKey(id) || _offline.ContainsKey(id) || _owner.RemoteById(id) is not null || pending.Account.Length == 0 && pending.Nick.Length == 0) continue;
             var row = new PlayerRow(id, long.MaxValue / 2 + id, offline: true)
             {
                 Nick = pending.Nick.Length > 0 ? pending.Nick : pending.Account,
@@ -330,7 +331,7 @@ internal sealed partial class PlayerListWindow : RcWindow
             if (rebuild) InsertRow(row);
             else _playerRows.Add(row);
         }
-        foreach (int id in _offline.Keys.Where(id => !_owner.Pending.ContainsKey(id)).ToArray())
+        foreach (int id in _offline.Keys.Where(id => !_owner.Pending.ContainsKey(id) || _owner.RemoteById(id) is not null).ToArray())
         {
             PlayerRow row = _offline[id];
             _offline.Remove(id);
@@ -505,6 +506,20 @@ internal sealed partial class PlayerListWindow : RcWindow
     {
         foreach (PlayerRow row in _online.Values) row.Icon = IconOf(row);
         foreach (PlayerRow row in _offline.Values) row.Icon = IconOf(row);
+        foreach (SimpleRow row in Servers) row.Icon = ServerIcon(row);
+    }
+
+    /// <summary>The icon of a Servers row: a player's status, or a group open or closed; an unread message blinks on its player, and on the group while it is closed.</summary>
+    private IImage? ServerIcon(SimpleRow row)
+    {
+        if (App is null || _owner is null) return null;
+        bool open = _openServers.Contains(row.Server);
+        PendingPm? pending = null;
+        if (row.Player is { } player) _owner.Pending.TryGetValue(player.Id, out pending);
+        else if (!open && _owner.Pending.Count > 0 && _owner.ServerPlayers.TryGetValue(row.Server, out IReadOnlyList<RemotePlayer>? players))
+            pending = players.Select(item => _owner.Pending.GetValueOrDefault(item.Id)).FirstOrDefault(item => item is not null);
+        if (pending is not null && _blinkOn) return App.Assets.PmIcon(KindOf(pending.Kind));
+        return row.Player is null ? App.Assets.ChannelIcon(open) : App.Assets.Get(AssetStore.OnlineStatusIcon);
     }
 
     private void OnPendingChanged()
@@ -520,6 +535,7 @@ internal sealed partial class PlayerListWindow : RcWindow
         _blinkOn = !_blinkOn;
         foreach (int id in _owner.Pending.Keys)
             if (RowOf(id) is { } row) row.Icon = IconOf(row);
+        foreach (SimpleRow row in Servers) row.Icon = ServerIcon(row);
     }
 
     /// <summary>Whether the blinking currently shows the PM icons.</summary>
@@ -559,67 +575,47 @@ internal sealed partial class PlayerListWindow : RcWindow
         if (session is null || _owner is null) return;
         object? selected = _serverList.SelectedItem is SimpleRow row ? (row.Player is null ? row.Server : (row.Server, row.Player.Id)) : null;
         Servers.Clear();
-        foreach (string server in session.PmServers)
+        foreach (string server in session.PmServers.Concat(_owner.ServerPlayers.Keys.Where(name => !session.PmServers.Contains(name))))
         {
-            ServerState state = _servers.TryGetValue(server, out ServerState? known) ? known : _servers[server] = new ServerState();
-            bool received = _owner.ServerPlayers.TryGetValue(server, out IReadOnlyList<RemotePlayer>? players);
-            state.Received = received;
-            if (!received) state.Expanded = false;
-            Servers.Add(new SimpleRow { Icon = App?.Assets.ChannelIcon(received && state.Expanded), Text1 = server, Server = server });
-            if (received && state.Expanded && players is not null)
-                foreach (RemotePlayer player in players)
-                    Servers.Add(new SimpleRow { Icon = App?.Assets.Get(AssetStore.OnlineStatusIcon), Text1 = player.Nick, Text2 = player.Account, Server = server, Player = player, Indent = new Thickness(16, 0, 0, 0) });
+            Servers.Add(new SimpleRow { Text1 = server, Server = server });
+            if (!_openServers.Contains(server) || !_owner.ServerPlayers.TryGetValue(server, out IReadOnlyList<RemotePlayer>? players)) continue;
+            foreach (RemotePlayer player in players)
+                Servers.Add(new SimpleRow { Text1 = player.Nick, Text2 = player.Account, Server = server, Player = player, Indent = new Thickness(16, 0, 0, 0) });
         }
+        foreach (SimpleRow item in Servers) item.Icon = ServerIcon(item);
         if (selected is not null)
             _serverList.SelectedItem = Servers.FirstOrDefault(item => item.Player is null ? Equals(item.Server, selected) : Equals((item.Server, item.Player.Id), selected));
     }
 
     private void OnServerPlayers(string? server)
     {
-        if (server is not null)
-        {
-            ServerState state = _servers.TryGetValue(server, out ServerState? known) ? known : _servers[server] = new ServerState();
-            state.Requested = true;
-            state.Received = true;
-            state.Expanded = true;
-        }
-        else
-        {
-            _servers.Clear();
-        }
+        if (server is null) _openServers.Clear();
+        SyncOfflineRows(rebuild: true);
         RefreshServers();
     }
 
-    /// <summary>A click on a server row (<c>onServerActivated</c>): ask for its players, collapse (and unmap) or expand it.</summary>
+    /// <summary>A click on a server row (<c>onServerActivated</c>): open it and ask for its players, or close (and unmap) it.</summary>
     internal void ActivateServer(string server)
     {
         if (_owner is null) return;
-        ServerState state = _servers.TryGetValue(server, out ServerState? known) ? known : _servers[server] = new ServerState();
         IRcSession session = _owner.Context.Session;
-        if (!state.Requested)
+        if (_openServers.Remove(server))
         {
-            if (!session.IsConnected) return;
-            state.Requested = true;
-            _ = session.RequestPmServerPlayersAsync(server);
-        }
-        else if (state.Received && state.Expanded)
-        {
-            state.Expanded = false;
             if (session.IsConnected) _ = session.UnmapPmServerAsync(server);
-            RefreshServers();
         }
-        else if (state.Received)
+        else
         {
-            state.Expanded = true;
-            RefreshServers();
+            if (!session.IsConnected && !_owner.ServerPlayers.ContainsKey(server)) return;
+            _openServers.Add(server);
+            if (session.IsConnected) _ = session.RequestPmServerPlayersAsync(server);
         }
+        RefreshServers();
     }
 
     /// <summary>"Close server": collapse it, stop listing its players and forget them.</summary>
     internal void CloseServer(string server)
     {
-        if (_owner is null || !_servers.TryGetValue(server, out ServerState? state) || !(state.Requested || state.Received)) return;
-        _servers.Remove(server);
+        if (_owner is null || !(_openServers.Remove(server) | _owner.ServerPlayers.ContainsKey(server))) return;
         IRcSession session = _owner.Context.Session;
         if (session.IsConnected) _ = session.UnmapPmServerAsync(server);
         _owner.DropServerPlayers(server);
@@ -781,15 +777,6 @@ internal sealed partial class PlayerListWindow : RcWindow
             Content = dock,
         };
         return (list, header);
-    }
-
-    private sealed class ServerState
-    {
-        public bool Requested { get; set; }
-
-        public bool Received { get; set; }
-
-        public bool Expanded { get; set; }
     }
 
     private AppServices? App => _owner?.App;

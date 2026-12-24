@@ -29,6 +29,16 @@ public sealed record RcPlayer(int Id, string Account, string Nickname, string Le
     /// <summary>Whether the player is on another server.</summary>
     public bool IsExternal => (Category & PlayerListCategory.External) != 0;
 
+    /// <summary>The other server the player is on, from the end of the nickname (<c>Ann (on Other)</c>); empty for a player of this server or when it is not named.</summary>
+    public string ExternalServer => ServerSuffix is var start && start >= 0 ? Nickname[(start + ServerSuffixStart.Length)..^1] : string.Empty;
+
+    /// <summary>The nickname without the other server's name at its end.</summary>
+    public string NicknameOnServer => ServerSuffix is var start && start >= 0 ? Nickname[..start] : Nickname;
+
+    private const string ServerSuffixStart = " (on ";
+
+    private int ServerSuffix => IsExternal && Nickname.EndsWith(')') ? Nickname.LastIndexOf(ServerSuffixStart, StringComparison.Ordinal) : -1;
+
     /// <summary>Whether this entry is a channel or a channel user (RClib: an <c>irc:</c> account or category bits 2 or 4).</summary>
     public bool IsChannel => Account.StartsWith("irc:", StringComparison.Ordinal) || (Category & (PlayerListCategory.Channel | PlayerListCategory.ChannelUser)) != 0;
 
